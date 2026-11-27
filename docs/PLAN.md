@@ -36,7 +36,7 @@ Fixes from the codebase reviews are tracked per review: [2026-11-22](tickets/m7-
 | [STR-2](tickets/m4-structure-guarantee/STR-2.md) | P1 | Structures | Fallback placement for missed structures | done |
 | [STR-3](tickets/m9-island-shape/STR-3.md) | P3 | Structures | Structure checks and fallback inside the island shape | open |
 | [TUNE-1](tickets/m5-polish/TUNE-1.md) | P2 | Tuning | Settle the open values: minimum radius, band width, anchor spacing | done |
-| [TUNE-2](tickets/m9-island-shape/TUNE-2.md) | P3 | Tuning | Settle the shape limits: thinnest rectangle, minimum and maximum area | open |
+| [TUNE-2](tickets/m9-island-shape/TUNE-2.md) | P3 | Tuning | Check the shape limits: sweep seeds × shapes at the smallest and largest sizes | open |
 | [TUNE-3](tickets/m10-preferred-biome/TUNE-3.md) | P3 | Tuning | Settle the lean strength, the home anchor size and the pickable biomes | open |
 | [TUNE-4](tickets/m11-resource-islands/TUNE-4.md) | P3 | Tuning | Settle the island distance, spacing, size and materials | open |
 
@@ -77,7 +77,7 @@ Milestone 7, fixes from the 2026-11-22 review: [m7-review-fixes](tickets/m7-revi
 
 Milestone 8, fixes from the 2026-11-24 review: [m8-review-fixes](tickets/m8-review-fixes/README.md).
 
-Milestone 9, the island shape (round, square, rectangle; shape ideas and open decisions in [m9-island-shape](tickets/m9-island-shape/README.md)):
+Milestone 9, the island shape (round, square, rectangle; decisions and shape ideas in [m9-island-shape](tickets/m9-island-shape/README.md)):
 
 15. EDGE-4
 16. ANC-4

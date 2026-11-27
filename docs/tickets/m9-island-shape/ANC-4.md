@@ -22,7 +22,7 @@ anchors spread over the whole square or rectangle and stay clear of the fade ban
 
 ## Desired result (to-be)
 
-- `anchor_plan` carries the shape (old `radius`-only nodes decode as a circle).
+- `anchor_plan` carries the shape in EDGE-4's form (old `radius`-only nodes decode as a circle).
 - The grid covers the shape's bounding box and keeps points at least `band` inland; anchor centres sit at least
   `band + ANCHOR_RADIUS` inland.
 - Planning stays deterministic from seed + shape.
@@ -32,13 +32,13 @@ anchors spread over the whole square or rectangle and stay clear of the fade ban
 - [ ] Unit test: same seed + shape → same plan, for a circle and a rectangle.
 - [ ] Unit test: a circle shape plans the same anchors as the old radius at the same size.
 - [ ] Unit test: every anchor disc of a rectangle plan lies at least `band` inland.
-- [ ] A shape too thin for the anchors fails with the planner's existing "No room for anchors" error, naming the shape.
-- [ ] TEST-1 finds every checklist biome inside a 5,400 square and a 4,000 × 7,100 rectangle on its seeds.
-- [ ] Planning time for the largest allowed square stays within the radius-20,000 budget (about 2 s).
+- [ ] TEST-1 finds every checklist biome inside a 3,000 square and a 3,000 × 20,000 rectangle on its seeds.
+- [ ] Planning time for the largest square (20,000, 40,000 across) stays within about 2.5 s (the radius-20,000 budget of about 2 s scaled by its area).
 - [ ] `./gradlew build` passes.
-- [ ] Verified in game: seed 12345, a 5,400 square: `/locate biome` finds desert, jungle and mushroom fields inside the square.
+- [ ] Verified in game: seed 12345, a 3,000 square: `/locate biome` finds desert, jungle and mushroom fields inside the square.
 
 ## Notes
 
 - Needs EDGE-4 (the shape type).
-- Area, not radius, sets the planning cost, so the maximum area keeps the 20,000 budget.
+- Every allowed shape holds the radius-3,000 circle, so room for the anchors is never short; the planner's existing "No room for anchors" error stays as it is.
+- Area, not radius, sets the planning cost.
