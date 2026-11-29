@@ -2,6 +2,24 @@
 
 Each release's section becomes its GitHub release notes: the `release` workflow publishes the text under `## <version>`. Versions follow Minecraft: `<minecraft version>.<patch>`, so 26.3.1 is the second release for Minecraft 26.3.
 
+## 26.3.3
+
+Worlds made with earlier versions load unchanged and stay round. **Requires** Minecraft 26.3, Fabric Loader 0.20.1+, Fabric API 0.166.2+ and Java 25.
+
+### Added
+
+- **Island shapes.** Customize now has an **Island shape** button: Round, Square, Rectangle or Triangle. Every size is measured from the centre to the edge, from 3,000 to 20,000 blocks. A rectangle has an east–west and a north–south size. A triangle points north, and its radius reaches the middle of each side. Corners are rounded so the coast stays natural (EDGE-4, UI-2).
+- **Every shape keeps the guarantees.** Each checklist biome and structure is still found on the island, because the anchor plan, the structure checks and the fallback cover the whole shape (ANC-4, STR-3).
+- **Dedicated servers** pick the shape in `generator-settings`: `{"shape":"square","radius":4000}`, `{"shape":"rectangle","radius_x":3000,"radius_z":5000}` or `{"shape":"triangle","radius":3000}`. `{"radius":5000}` still makes a round island. A bad value is logged and the default kept.
+
+### Changed
+
+- **For datapack authors:** `finiteworld:edge`, `edge_cap` and `anchor_plan` take the same shape fields: `"shape"` (`circle`, `rectangle` or `triangle`) with `radius`, or `radius_x` and `radius_z` for a rectangle. A node with only `radius` is a circle, as before.
+
+### Known issues
+
+- Along some stretches the coast still traces the outline, for example ~1,700 blocks of seed 12345's west coast at radius 3,000 (EDGE-3).
+
 ## 26.3.2
 
 Worlds made with 26.3.0 or 26.3.1 load unchanged. **Requires** Minecraft 26.3, Fabric Loader 0.20.1+, Fabric API 0.166.2+ and Java 25.
