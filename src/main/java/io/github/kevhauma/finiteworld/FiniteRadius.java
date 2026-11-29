@@ -9,9 +9,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.DataResult;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -72,21 +74,41 @@ public final class FiniteRadius {
 	}
 
 	/**
-	 * Dedicated servers: {@code level-type=finiteworld:finite} with {@code generator-settings={"radius":5000}}.
-	 * Like vanilla's Superflat settings, a bad value is logged and the preset's shape kept.
+	 * Dedicated servers: {@code level-type=finiteworld:finite} with a shape in {@code generator-settings} (see {@link #parseShape}).
+	 * Without any shape key the preset's shape stays; like vanilla's Superflat settings, a bad value is logged and the preset's shape kept.
 	 */
-	public static WorldDimensions withConfiguredRadius(WorldDimensions dimensions, HolderLookup.Provider registries, JsonObject config) {
-		JsonElement value = config.get("radius");
-		if (value == null || of(dimensions).isEmpty()) {
+	public static WorldDimensions withConfiguredShape(WorldDimensions dimensions, HolderLookup.Provider registries, JsonObject config) {
+		if (Stream.of("shape", "radius", "radius_x", "radius_z").noneMatch(config::has) || of(dimensions).isEmpty()) {
 			return dimensions;
 		}
-		OptionalInt radius = value.isJsonPrimitive() ? parse(value.getAsString()) : OptionalInt.empty();
-		if (radius.isEmpty()) {
-			FiniteWorld.LOGGER.error("generator-settings radius {} is not a whole number from {} to {}; keeping {}",
-				value, MIN, MAX, of(dimensions).orElseThrow());
-			return dimensions;
-		}
-		return withShape(dimensions, registries, new IslandShape.Circle(radius.getAsInt()));
+		return parseShape(config)
+			.resultOrPartial(error -> FiniteWorld.LOGGER.error("generator-settings {}: {}; keeping {}", config, error, of(dimensions).orElseThrow()))
+			.map(shape -> withShape(dimensions, registries, shape))
+			.orElse(dimensions);
+	}
+
+	/**
+	 * A shape from {@code generator-settings}: {@code {"radius":5000}} (round), {@code {"shape":"square","radius":4000}} (saved as a
+	 * rectangle with equal sizes) or {@code {"shape":"rectangle","radius_x":3000,"radius_z":5000}}; {@code "circle"} names the round one.
+	 * Every size is a whole number in [MIN, MAX], as {@link #parse} reads it.
+	 */
+	public static DataResult<IslandShape> parseShape(JsonObject config) {
+		JsonElement kind = config.get("shape");
+		String shape = kind == null ? "circle" : kind.isJsonPrimitive() ? kind.getAsString() : kind.toString();
+		return switch (shape) {
+			case "circle" -> size(config, "radius").map(IslandShape.Circle::new);
+			case "square" -> size(config, "radius").map(radius -> new IslandShape.Rectangle(radius, radius));
+			case "rectangle" -> size(config, "radius_x").apply2(IslandShape.Rectangle::new, size(config, "radius_z"));
+			default -> DataResult.error(() -> "unknown shape " + shape + ", expected circle, square or rectangle");
+		};
+	}
+
+	private static DataResult<Float> size(JsonObject config, String name) {
+		JsonElement value = config.get(name);
+		OptionalInt size = value != null && value.isJsonPrimitive() ? parse(value.getAsString()) : OptionalInt.empty();
+		return size.isPresent()
+			? DataResult.success((float) size.getAsInt())
+			: DataResult.error(() -> value == null ? name + " is missing" : name + " " + value + " is not a whole number from " + MIN + " to " + MAX);
 	}
 
 	/**

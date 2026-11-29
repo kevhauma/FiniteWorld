@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -15,6 +16,7 @@ import java.util.stream.Stream;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -33,6 +35,7 @@ import net.minecraft.world.level.levelgen.WorldDimensions;
 /**
  * UI-1: a chosen radius is saved in the world's generator settings and reaches every radius node, spawn search included.
  * EDGE-4: radius-only nodes are circles that generate and save as before, a rectangle saves as one, and Default worlds hold no Finite node.
+ * UI-2: every {@code generator-settings} form reaches the world, and a bad one keeps the preset.
  */
 public class RadiusGameTest {
 	private static final float RADIUS = 5000.0F;
@@ -77,6 +80,33 @@ public class RadiusGameTest {
 			Component.literal("Saved shape nodes " + types + ": " + nodes.stream().map(node -> node.get("shape") + " " + node.get("radius_x") + " " + node.get("radius_z")).toList()));
 		helper.assertTrue(FiniteRadius.of(WorldDimensions.CODEC.codec().parse(ops, saved).getOrThrow()).orElseThrow().equals(rectangle),
 			Component.literal("Reloaded shape differs from " + rectangle));
+		helper.succeed();
+	}
+
+	/**
+	 * UI-2: each {@code generator-settings} form gives its shape, as the dedicated server's mixin applies it; a bad value is
+	 * logged and keeps the preset's Round 4,000, and settings without a shape key leave the preset alone.
+	 */
+	@GameTest
+	public void configuredShapes(GameTestHelper helper) {
+		RegistryAccess registries = helper.getLevel().registryAccess();
+		WorldDimensions preset = GuaranteeGameTest.finiteDimensions(registries);
+		IslandShape kept = FiniteRadius.of(preset).orElseThrow();
+		Map<String, IslandShape> expected = Map.of(
+			"{\"radius\":5000}", new IslandShape.Circle(5000.0F),
+			"{\"shape\":\"square\",\"radius\":4000}", new IslandShape.Rectangle(4000.0F, 4000.0F),
+			"{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}", new IslandShape.Rectangle(3000.0F, 5000.0F),
+			"{\"radius\":2999}", kept,
+			"{\"shape\":\"rectangle\",\"radius_x\":3000}", kept,
+			"{\"shape\":\"triangle\",\"radius\":4000}", kept,
+			"{\"radius\":\"abc\"}", kept,
+			"{}", kept);
+		List<String> wrong = expected.entrySet().stream()
+			.filter(e -> !FiniteRadius.of(FiniteRadius.withConfiguredShape(preset, registries, JsonParser.parseString(e.getKey()).getAsJsonObject()))
+				.orElseThrow().equals(e.getValue()))
+			.map(e -> e.getKey() + " is not " + e.getValue())
+			.toList();
+		helper.assertTrue(kept.equals(new IslandShape.Circle(4000.0F)) && wrong.isEmpty(), Component.literal("generator-settings: " + wrong + ", preset " + kept));
 		helper.succeed();
 	}
 

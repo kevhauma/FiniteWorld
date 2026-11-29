@@ -75,7 +75,7 @@ these shapes refuse a size it can't fill, instead of each shape carrying its own
 | [EDGE-4](EDGE-4.md) | Edge | Island shape in the generator settings: circle, rectangle | done |
 | [ANC-4](ANC-4.md) | Anchors | Plan anchors inside the island shape | open |
 | [STR-3](STR-3.md) | Structures | Structure checks and fallback inside the island shape | open |
-| [UI-2](UI-2.md) | Radius UI | Shape choice on the Create World screen and the server config | open |
+| [UI-2](UI-2.md) | Radius UI | Shape choice on the Create World screen and the server config | done |
 | [TUNE-2](TUNE-2.md) | Tuning | Check the shape limits: sweep seeds × shapes at the smallest and largest sizes | open |
 
 Order: EDGE-4, ANC-4, STR-3, UI-2, TUNE-2.

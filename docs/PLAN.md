@@ -29,7 +29,7 @@ Fixes from the codebase reviews are tracked per review: [2026-11-22](tickets/m7-
 | [ANC-4](tickets/m9-island-shape/ANC-4.md) | P3 | Anchors | Plan anchors inside the island shape | open |
 | [ANC-5](tickets/m10-preferred-biome/ANC-5.md) | P3 | Anchors | Lean the island's climate toward the chosen biome | open |
 | [UI-1](tickets/m3-radius-setting/UI-1.md) | P1 | Radius UI | Radius field on the Create World screen | done |
-| [UI-2](tickets/m9-island-shape/UI-2.md) | P3 | Radius UI | Shape choice on the Create World screen and the server config | open |
+| [UI-2](tickets/m9-island-shape/UI-2.md) | P3 | Radius UI | Shape choice on the Create World screen and the server config | done |
 | [UI-3](tickets/m10-preferred-biome/UI-3.md) | P3 | Radius UI | Biome choices on the Create World screen and the server config | open |
 | [UI-4](tickets/m11-resource-islands/UI-4.md) | P3 | Radius UI | Resource islands toggle on the Create World screen and the server config | open |
 | [STR-1](tickets/m4-structure-guarantee/STR-1.md) | P1 | Structures | Measure which required structures vanilla misses | done |

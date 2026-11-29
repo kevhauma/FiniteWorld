@@ -15,8 +15,9 @@ them in `generator-settings`.
 
 - [FiniteRadiusScreen](../../../src/client/java/io/github/kevhauma/finiteworld/client/FiniteRadiusScreen.java) has one
   radius field; Done applies `FiniteRadius.withRadius`.
-- [FiniteRadius.withConfiguredRadius](../../../src/main/java/io/github/kevhauma/finiteworld/FiniteRadius.java) reads
-  `generator-settings={"radius":5000}`; a bad value is logged and the preset's radius kept.
+- [FiniteRadius.withConfiguredShape](../../../src/main/java/io/github/kevhauma/finiteworld/FiniteRadius.java) reads
+  the island shape from `generator-settings` (`{"radius":5000}`, or a square or rectangle since UI-2); a bad value is
+  logged and the preset's shape kept.
 - Design doc: [Player experience](../../design.md#player-experience), decisions 10 and 14.
 
 ## Desired result (to-be)

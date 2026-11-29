@@ -1,6 +1,13 @@
 {
   "generator.finiteworld.finite": "Finite",
   "createWorld.customize.finiteworld.title": "Finite World Settings",
+  "createWorld.customize.finiteworld.shape": "Island shape",
+  "createWorld.customize.finiteworld.shape.round": "Round",
+  "createWorld.customize.finiteworld.shape.square": "Square",
+  "createWorld.customize.finiteworld.shape.rectangle": "Rectangle",
   "createWorld.customize.finiteworld.radius": "Island radius (blocks)",
-  "createWorld.customize.finiteworld.range": "A whole number from %s to %s"
+  "createWorld.customize.finiteworld.size": "Centre to each edge (blocks)",
+  "createWorld.customize.finiteworld.east_west": "Centre to east and west edges (blocks)",
+  "createWorld.customize.finiteworld.north_south": "Centre to north and south edges (blocks)",
+  "createWorld.customize.finiteworld.range": "Each a whole number from %s to %s"
 }
