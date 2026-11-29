@@ -94,10 +94,9 @@ public record EdgeDensityFunction(
 		public void sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume) {
 			this.input.sampleVolume(context, outputBuffer, volume);
 			// Most volumes lie wholly inside the innermost band edge, where nothing changes; skip the extra noises there.
-			// The column farthest from both axes is the volume's least inland one (see IslandShape).
-			double farX = Math.max(Math.abs(volume.blockX(0)), Math.abs(volume.blockX(volume.sizeX() - 1)));
-			double farZ = Math.max(Math.abs(volume.blockZ(0)), Math.abs(volume.blockZ(volume.sizeZ() - 1)));
-			if (this.shape.inland(farX, farZ) >= this.band + this.outlineDepth) {
+			// The volume's least inland column is one of its corners (see IslandShape).
+			if (this.shape.leastInland(volume.blockX(0), volume.blockZ(0), volume.blockX(volume.sizeX() - 1), volume.blockZ(volume.sizeZ() - 1))
+				>= this.band + this.outlineDepth) {
 				return;
 			}
 

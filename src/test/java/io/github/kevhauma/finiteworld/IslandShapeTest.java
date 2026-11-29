@@ -76,20 +76,28 @@ class IslandShapeTest {
 		assertTrue(RECTANGLE.inland(20000, 20000) < -20000);
 	}
 
-	/** EdgeDensityFunction's volume early-out reads the column farthest from both axes as the volume's least inland one. */
+	/** EdgeDensityFunction's volume early-out skips a volume by its least inland column, which must lie at a corner. */
 	@Test
-	void inlandNeverRisesAwayFromTheAxes() {
+	void leastInlandOfABoxIsAtACorner() {
 		Random random = new Random(1);
 		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, new Rectangle(3000.0F, 20000.0F)}) {
-			for (int i = 0; i < 100_000; i++) {
-				double x = random.nextDouble(-25000, 25000);
-				double z = random.nextDouble(-25000, 25000);
-				double dx = Math.copySign(random.nextDouble(0, 100), x);
-				double dz = Math.copySign(random.nextDouble(0, 100), z);
-				assertTrue(shape.inland(x + dx, z + dz) <= shape.inland(x, z) + EXACT, shape + " at " + x + ", " + z);
-				assertEquals(shape.inland(x, z), shape.inland(-x, -z), EXACT);
+			for (int i = 0; i < 20_000; i++) {
+				double x0 = random.nextDouble(-25000, 25000);
+				double z0 = random.nextDouble(-25000, 25000);
+				double x1 = x0 + random.nextDouble(1, 200);
+				double z1 = z0 + random.nextDouble(1, 200);
+				double least = shape.leastInland(x0, z0, x1, z1);
+				for (int s = 0; s <= 8; s++) {
+					for (int t = 0; t <= 8; t++) {
+						double x = x0 + (x1 - x0) * s / 8;
+						double z = z0 + (z1 - z0) * t / 8;
+						assertTrue(shape.inland(x, z) >= least - EXACT, shape + " box at " + x0 + ", " + z0 + ": " + x + ", " + z);
+					}
+				}
 			}
 		}
+		// A box north-west of the centre is judged by its own corners, not mirrored ones.
+		assertEquals(RECTANGLE.inland(-2900, -4900), RECTANGLE.leastInland(-2900, -4900, -2800, -4800), EXACT);
 	}
 
 	@Test

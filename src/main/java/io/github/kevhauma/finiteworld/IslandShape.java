@@ -11,8 +11,9 @@ import net.minecraft.util.StringRepresentable;
 
 /**
  * The island's outline (EDGE-4), sized centre to edge. Everything that knows the outline asks it how far inland a
- * column is: positive inside, 0 on the outline, negative past it. Inland never rises moving away from both axes
- * (larger |x| or |z|), so the column farthest from the axes is a box's least inland one.
+ * column is: positive inside, 0 on the outline, negative past it. Every shape is convex, so inland is a concave
+ * function and a box's least inland column is one of its corners ({@link #leastInland}); a shape that is not convex
+ * (a donut, a crescent) must override that.
  * <p>
  * Saved inline in {@code finiteworld:edge}, {@code edge_cap} and {@code anchor_plan}: {@code {"radius":4000}} for a
  * circle (a node without {@code shape} is one, so radius-only nodes read as before), and
@@ -30,6 +31,11 @@ public sealed interface IslandShape {
 
 	/** How far inland (x, z) is: its distance to the outline, positive inside. */
 	double inland(double x, double z);
+
+	/** The least inland column of the box [x0, x1] × [z0, z1]: one of its corners, for a convex shape. */
+	default double leastInland(double x0, double z0, double x1, double z1) {
+		return Math.min(Math.min(this.inland(x0, z0), this.inland(x1, z0)), Math.min(this.inland(x0, z1), this.inland(x1, z1)));
+	}
 
 	/** Half the bounding box's east–west width. */
 	float halfX();
