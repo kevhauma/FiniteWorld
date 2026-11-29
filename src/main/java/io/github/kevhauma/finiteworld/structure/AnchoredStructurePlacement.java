@@ -39,7 +39,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 /**
  * {@code finiteworld:anchored} (STR-2): one start for {@code structure}, at the first chunk where it can start,
  * searching outward from an anchor in one of its biomes, and only when vanilla's own sets start none
- * inside the radius. It is a concentric-rings placement with a single position, so vanilla computes that
+ * inside the island shape. It is a concentric-rings placement with a single position, so vanilla computes that
  * position once per world (ChunkGeneratorStructureState#generateRingPositions, redirected here by a mixin)
  * and {@code /locate structure} finds it. Without a Finite plan (Default worlds) it has no position.
  */
@@ -69,7 +69,7 @@ public class AnchoredStructurePlacement extends ConcentricRingsStructurePlacemen
 	}
 
 	/**
-	 * This world's fallback start: none in Default worlds, none when vanilla starts the structure inside the radius, else one
+	 * This world's fallback start: none in Default worlds, none when vanilla starts the structure inside the island, else one
 	 * chunk in a host anchor. Computed once per world, so another set's search can read it (an outpost avoids fallback villages).
 	 */
 	public List<ChunkPos> positions(ChunkGeneratorStructureState state) {
@@ -90,9 +90,8 @@ public class AnchoredStructurePlacement extends ConcentricRingsStructurePlacemen
 		}
 		NoiseGeneratorSettings settings = generator.generatorSettings().value();
 		Optional<AnchorPlan> plan = AnchorPlanFunction.planOf(state.randomState(), settings);
-		// The shape's largest circle around the origin until STR-3 (the shape itself for a circle).
-		Optional<Float> radius = FiniteRadius.of(settings).map(IslandShape::minSize);
-		if (plan.isEmpty() || radius.isEmpty()) {
+		Optional<IslandShape> shape = FiniteRadius.of(settings);
+		if (plan.isEmpty() || shape.isEmpty()) {
 			return List.of();
 		}
 		StructureStarts starts = new StructureStarts(state, generator, world.registries(), world.templates(), world.heights());
@@ -102,7 +101,7 @@ public class AnchoredStructurePlacement extends ConcentricRingsStructurePlacemen
 				&& set.structures().stream().anyMatch(entry -> entry.structure().value() == this.structure.value()))
 			.toList();
 		Optional<ChunkPos> vanilla = vanillaSets.stream()
-			.flatMap(set -> starts.startChunks(set, radius.get()).filter(chunk -> this.isStructure(starts.generatingAt(set, chunk))))
+			.flatMap(set -> starts.startChunks(set, shape.get()).filter(chunk -> this.isStructure(starts.generatingAt(set, chunk))))
 			.findFirst();
 		if (vanilla.isPresent()) {
 			FiniteWorld.LOGGER.debug("{}: vanilla starts one at chunk {}, no fallback", this.structure.getRegisteredName(), vanilla.get());
@@ -113,13 +112,14 @@ public class AnchoredStructurePlacement extends ConcentricRingsStructurePlacemen
 			.map(anchor -> new ChunkPos(SectionPos.blockToSectionCoord(anchor.x()), SectionPos.blockToSectionCoord(anchor.z())))
 			.toList();
 		Predicate<ChunkPos> allowed = allowedBy(vanillaSets, state);
-		// Every anchor is inside the disc, so rings out to its diameter cover it.
-		Optional<ChunkPos> fallback = chunksOutward(hosts, 2 * SectionPos.blockToSectionCoord(radius.get().intValue()) + 1)
-			.filter(chunk -> StructureStarts.inside(chunk, radius.get()) && allowed.test(chunk)
+		// Every anchor is inside the shape's bounding box, so rings out to its longer width cover it.
+		int rings = 2 * SectionPos.blockToSectionCoord((int) Math.ceil(Math.max(shape.get().halfX(), shape.get().halfZ()))) + 1;
+		Optional<ChunkPos> fallback = chunksOutward(hosts, rings)
+			.filter(chunk -> StructureStarts.inside(chunk, shape.get()) && allowed.test(chunk)
 				&& starts.hasBiomeInColumn(this.structure, chunk) && starts.canStart(this.structure, chunk))
 			.findFirst();
-		FiniteWorld.LOGGER.debug("{}: vanilla starts none inside radius {}, fallback at chunk {}", this.structure.getRegisteredName(),
-			radius.get().intValue(), fallback.map(Object::toString).orElse("none found"));
+		FiniteWorld.LOGGER.debug("{}: vanilla starts none inside {}, fallback at chunk {}", this.structure.getRegisteredName(),
+			shape.get(), fallback.map(Object::toString).orElse("none found"));
 		return fallback.stream().toList();
 	}
 
@@ -158,11 +158,11 @@ public class AnchoredStructurePlacement extends ConcentricRingsStructurePlacemen
 	/**
 	 * Chunks in square rings around the host anchors' chunks, outward: ring 0 of every anchor, then ring 1 of every anchor,
 	 * and so on out to {@code rings}, so the first fit is the one nearest to any host anchor. A chunk an earlier step
-	 * already visited (a smaller ring of any anchor, or the same ring of an earlier one) is skipped, so the disc is covered
+	 * already visited (a smaller ring of any anchor, or the same ring of an earlier one) is skipped, so the island is covered
 	 * once however many anchors there are. The anchor fixes the 2D climate, but a start can still fail on terrain (a
 	 * pyramid below sea level) or depth (no deep dark at an ancient city's height), so the search goes on past the anchor
 	 * discs. Lazy: it stops at the first fit.
-	 * shortcut: a world with no valid spot at all scans every chunk inside the radius (seconds at 3,000; minutes near
+	 * shortcut: a world with no valid spot at all scans every chunk inside the island (seconds at radius 3,000; minutes near
 	 * the 20,000 maximum, on a background thread that chunk generation waits on). None of the 100 tested worlds needs it.
 	 */
 	static Stream<ChunkPos> chunksOutward(List<ChunkPos> centres, int rings) {

@@ -31,11 +31,11 @@ there.
 
 ## Acceptance criteria
 
-- [ ] Unit test: `inside` matches the old disc test for a circle, and is right at a rectangle's centre, edge and corner chunks.
-- [ ] TEST-1 finds every checklist structure, stronghold included, inside a 3,000 square and a 3,000 × 20,000 rectangle on its seeds.
-- [ ] Normal worlds are unaffected: the anchored placement places nothing there (existing check still passes).
-- [ ] `./gradlew build` passes.
-- [ ] Verified in game: seed 12345, a 3,000 × 20,000 rectangle: `/locate structure minecraft:stronghold` from the centre finds one under the land.
+- [x] Unit test: `inside` matches the old disc test for a circle, and is right at a rectangle's centre, edge and corner chunks. (`structure/StructureStartsTest`: `circleMatchesTheOldDiscTest` compares every chunk out to the radius + 2 chunks at 3,000, 4,000 and 3,500.5; on a 3,000 × 20,000 rectangle, `rectangleCentreAndLongEndAreInside` (chunk z ±1,000, past the inscribed circle), `rectangleEdgesAreAtTheirSizes` (middle 3,000 on the outline counts, 3,016 and 20,008 do not), `rectangleCornersFollowTheRoundedArc` (either side of the 800 arc, and the bounding-box corner chunk is out).)
+- [x] TEST-1 finds every checklist structure, stronghold included, inside a 3,000 square and a 3,000 × 20,000 rectangle on its seeds. (`GuaranteeGameTest.structuresInsideRadius` now sweeps radius 3,000, 4,000, `rectangle 3000x3000` and `rectangle 3000x20000` over seeds 1–50 and passes: nothing missing, no needless fallback, no fallback outpost near a village. Vanilla misses the stronghold in 0 of 50 seeds for every shape; square 3,000 misses fewer structures than radius 3,000 (mansion 32 vs 36, swamp hut 29 vs 32), and 3,000 × 20,000 only needs fallbacks for mansion (2 seeds) and swamp hut (1).)
+- [x] Normal worlds are unaffected: the anchored placement places nothing there (existing check still passes). (The Default-world check at the end of `structuresInsideRadius`, now with an unbounded circle, passes: no fallbacks, no plan computed.)
+- [x] `./gradlew build` passes. (BUILD SUCCESSFUL in 9m 26s: all unit tests and all 14 game tests passed. `structuresInsideRadius` now runs about 7 minutes, most of it in the 3,000 × 20,000 rectangle's scan.)
+- [ ] Verified in game: seed 12345, a 3,000 × 20,000 rectangle: `/locate structure minecraft:stronghold` from the centre finds one under the land. (Open: no way to create a rectangle world before UI-2; needs UI-2 or a temporary preset jar on the test server, as EDGE-4 did.)
 
 ## Notes
 

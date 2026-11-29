@@ -65,7 +65,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * design's hard rules. Edge: no land past the outline (asserted; EDGE-4 adds a square and a rectangle). Biomes: every checklist biome inside
  * the radius, from the biome source with the anchored climate (asserted, ANC-3). SPAWN-1: the initial spawn (vanilla's search,
  * steered by the Finite {@code spawn_target}) is on land near the origin (asserted). UI-1: radius 5,000, a non-default radius.
- * Structures: every checklist structure starts inside the radius, from vanilla or an anchored fallback (STR-1 reports, STR-2 asserts).
+ * Structures: every checklist structure starts inside the island shape, from vanilla or an anchored fallback (STR-1 reports, STR-2 asserts).
  */
 public class GuaranteeGameTest {
 	private static final ResourceKey<WorldPreset> FINITE = ResourceKey.create(Registries.WORLD_PRESET, FiniteWorld.id("finite"));
@@ -85,7 +85,8 @@ public class GuaranteeGameTest {
 	private static final int SPAWN_MAX_DISTANCE = 500;
 	private static final List<Point> SPAWN_SPIRAL = spawnSpiral();
 	private static final List<Long> STRUCTURE_SEEDS = LongStream.rangeClosed(1, 50).boxed().toList();
-	private static final List<Float> STRUCTURE_RADII = List.of(3000.0F, 4000.0F);
+	private static final List<IslandShape> STRUCTURE_SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(4000.0F),
+		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
 	// The design doc's structure checklist.
 	private static final List<ResourceKey<Structure>> REQUIRED_STRUCTURES = List.of(
 		BuiltinStructures.VILLAGE_PLAINS, BuiltinStructures.VILLAGE_DESERT, BuiltinStructures.VILLAGE_SAVANNA, BuiltinStructures.VILLAGE_SNOWY,
@@ -215,7 +216,7 @@ public class GuaranteeGameTest {
 	}
 
 	/**
-	 * STR-1 and STR-2: every checklist structure starts inside the radius, from vanilla's own sets or from
+	 * STR-1 and STR-2: every checklist structure starts inside the island shape, from vanilla's own sets or from
 	 * a {@code finiteworld:anchored} fallback, and a fallback exists only where vanilla starts none. Logs
 	 * vanilla's misses per structure (the STR-1 table) and the nearest start to the origin per structure,
 	 * for comparing with {@code /locate structure} from (0, 0).
@@ -231,50 +232,49 @@ public class GuaranteeGameTest {
 		Holder<Structure> outpost = registries.lookupOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.PILLAGER_OUTPOST);
 		StructureSet villages = registries.lookupOrThrow(Registries.STRUCTURE_SET).getValueOrThrow(BuiltinStructureSets.VILLAGES);
 
-		// Circles only until STR-3.
-		List<StructureResult> results = STRUCTURE_RADII.stream()
-			.flatMap(radius -> STRUCTURE_SEEDS.stream().map(seed -> new StructureRun(seed, radius)))
+		List<StructureResult> results = STRUCTURE_SHAPES.stream()
+			.flatMap(shape -> STRUCTURE_SEEDS.stream().map(seed -> new StructureRun(seed, shape)))
 			.toList()
 			.parallelStream()
 			.map(run -> {
-				NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), new IslandShape.Circle(run.radius()));
+				NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), run.shape());
 				NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(preset.getBiomeSource(), Holder.direct(settings));
 				StructureStarts starts = structureStarts(generator, registries, templates, heights, run.seed());
-				Map<Holder<Structure>, ChunkPos> fallback = startsInside(starts, run.radius(), true);
-				// Every village start an outpost inside the radius could neighbour: vanilla's, and the fallback villages.
+				Map<Holder<Structure>, ChunkPos> fallback = startsInside(starts, run.shape(), true);
+				// Every village start an outpost inside the shape could neighbour: vanilla's, and the fallback villages.
 				List<ChunkPos> villageStarts = Stream.concat(
-						starts.startChunks(villages, run.radius() + 16 * (OUTPOST_VILLAGE_GAP + 1)).filter(chunk -> starts.generatingAt(villages, chunk) != null),
+						starts.startChunks(villages, grown(run.shape(), 16 * (OUTPOST_VILLAGE_GAP + 1))).filter(chunk -> starts.generatingAt(villages, chunk) != null),
 						fallback.entrySet().stream().filter(e -> e.getKey().is(StructureTags.VILLAGE)).map(Map.Entry::getValue))
 					.toList();
-				return new StructureResult(run.seed(), run.radius(), startsInside(starts, run.radius(), false), fallback, villageStarts);
+				return new StructureResult(run.seed(), run.shape(), startsInside(starts, run.shape(), false), fallback, villageStarts);
 			})
 			.toList();
 
-		results.forEach(result -> FiniteWorld.LOGGER.info("[STR-1] seed {} radius {}: vanilla misses {}; fallbacks {}; nearest {}",
-			result.seed(), (int) result.radius(),
+		results.forEach(result -> FiniteWorld.LOGGER.info("[STR-1] seed {} {}: vanilla misses {}; fallbacks {}; nearest {}",
+			result.seed(), result.shape(),
 			required.stream().filter(s -> !result.vanilla().containsKey(s)).map(Holder::getRegisteredName).toList(),
 			names(result.fallback()),
 			names(merge(result.vanilla(), result.fallback()))));
-		STRUCTURE_RADII.forEach(radius -> FiniteWorld.LOGGER.info("[STR-1] radius {}: vanilla misses per structure over {} seeds {}",
-			radius.intValue(), STRUCTURE_SEEDS.size(), required.stream()
-				.map(s -> s.getRegisteredName() + "=" + results.stream().filter(r -> r.radius() == radius && !r.vanilla().containsKey(s)).count())
+		STRUCTURE_SHAPES.forEach(shape -> FiniteWorld.LOGGER.info("[STR-1] {}: vanilla misses per structure over {} seeds {}",
+			shape, STRUCTURE_SEEDS.size(), required.stream()
+				.map(s -> s.getRegisteredName() + "=" + results.stream().filter(r -> r.shape().equals(shape) && !r.vanilla().containsKey(s)).count())
 				.toList()));
 
 		List<String> missing = results.stream()
 			.filter(r -> !merge(r.vanilla(), r.fallback()).keySet().containsAll(required))
-			.map(r -> "seed " + r.seed() + " radius " + (int) r.radius() + " missing "
+			.map(r -> "seed " + r.seed() + " " + r.shape() + " missing "
 				+ required.stream().filter(s -> !r.vanilla().containsKey(s) && !r.fallback().containsKey(s)).map(Holder::getRegisteredName).toList())
 			.toList();
-		helper.assertTrue(missing.isEmpty(), Component.literal("Checklist structures missing inside the radius: " + String.join("; ", missing)));
+		helper.assertTrue(missing.isEmpty(), Component.literal("Checklist structures missing inside the shape: " + String.join("; ", missing)));
 		List<String> needless = results.stream()
 			.flatMap(r -> r.fallback().keySet().stream().filter(r.vanilla()::containsKey)
-				.map(s -> "seed " + r.seed() + " radius " + (int) r.radius() + " " + s.getRegisteredName()))
+				.map(s -> "seed " + r.seed() + " " + r.shape() + " " + s.getRegisteredName()))
 			.toList();
 		helper.assertTrue(needless.isEmpty(), Component.literal("Fallback placed although vanilla starts one: " + needless));
 		List<String> raided = results.stream()
 			.filter(r -> r.fallback().containsKey(outpost)
 				&& r.villages().stream().anyMatch(v -> v.getChessboardDistance(r.fallback().get(outpost)) <= OUTPOST_VILLAGE_GAP))
-			.map(r -> "seed " + r.seed() + " radius " + (int) r.radius() + " outpost at chunk " + r.fallback().get(outpost))
+			.map(r -> "seed " + r.seed() + " " + r.shape() + " outpost at chunk " + r.fallback().get(outpost))
 			.toList();
 		FiniteWorld.LOGGER.info("[STR-2] fallback outposts: {}, within {} chunks of a village: {}",
 			results.stream().filter(r -> r.fallback().containsKey(outpost)).count(), OUTPOST_VILLAGE_GAP, raided);
@@ -285,7 +285,7 @@ public class GuaranteeGameTest {
 		NoiseBasedChunkGenerator vanilla = new NoiseBasedChunkGenerator(preset.getBiomeSource(),
 			registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD));
 		StructureStarts defaults = structureStarts(vanilla, registries, templates, heights, STRUCTURE_SEEDS.getFirst());
-		Map<Holder<Structure>, ChunkPos> defaultFallbacks = startsInside(defaults, Float.MAX_VALUE, true);
+		Map<Holder<Structure>, ChunkPos> defaultFallbacks = startsInside(defaults, new IslandShape.Circle(Float.MAX_VALUE), true);
 		helper.assertTrue(defaultFallbacks.isEmpty() && AnchorPlanFunction.plansComputed() == plansBefore,
 			Component.literal("A Default world placed fallbacks " + names(defaultFallbacks) + " or planned anchors"));
 		helper.succeed();
@@ -300,18 +300,26 @@ public class GuaranteeGameTest {
 		return new StructureStarts(state, generator, registries, templates, heights);
 	}
 
-	/** Per structure, its start nearest the origin inside the radius, from the anchored sets or from vanilla's. */
-	private static Map<Holder<Structure>, ChunkPos> startsInside(StructureStarts starts, float radius, boolean anchored) {
+	/** Per structure, its start nearest the origin inside the shape, from the anchored sets or from vanilla's. */
+	private static Map<Holder<Structure>, ChunkPos> startsInside(StructureStarts starts, IslandShape shape, boolean anchored) {
 		return starts.state().possibleStructureSets().stream()
 			.map(Holder::value)
 			.filter(set -> set.placement() instanceof AnchoredStructurePlacement == anchored)
-			.<Map.Entry<Holder<Structure>, ChunkPos>>mapMulti((set, hits) -> starts.startChunks(set, radius).forEach(chunk -> {
+			.<Map.Entry<Holder<Structure>, ChunkPos>>mapMulti((set, hits) -> starts.startChunks(set, shape).forEach(chunk -> {
 				Holder<Structure> structure = starts.generatingAt(set, chunk);
 				if (structure != null) {
 					hits.accept(Map.entry(structure, chunk));
 				}
 			}))
 			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, GuaranteeGameTest::nearer));
+	}
+
+	/** The shape with every size {@code margin} larger: for a rectangle a little more than {@code margin} out at the rounded corners. */
+	private static IslandShape grown(IslandShape shape, float margin) {
+		return switch (shape) {
+			case IslandShape.Circle c -> new IslandShape.Circle(c.radius() + margin);
+			case IslandShape.Rectangle r -> new IslandShape.Rectangle(r.radiusX() + margin, r.radiusZ() + margin);
+		};
 	}
 
 	private static Map<Holder<Structure>, ChunkPos> merge(Map<Holder<Structure>, ChunkPos> a, Map<Holder<Structure>, ChunkPos> b) {
@@ -464,10 +472,10 @@ public class GuaranteeGameTest {
 	private record Run(long seed, IslandShape shape) {
 	}
 
-	private record StructureRun(long seed, float radius) {
+	private record StructureRun(long seed, IslandShape shape) {
 	}
 
-	private record StructureResult(long seed, float radius, Map<Holder<Structure>, ChunkPos> vanilla,
+	private record StructureResult(long seed, IslandShape shape, Map<Holder<Structure>, ChunkPos> vanilla,
 		Map<Holder<Structure>, ChunkPos> fallback, List<ChunkPos> villages) {
 	}
 

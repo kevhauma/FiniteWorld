@@ -1,5 +1,7 @@
 package io.github.kevhauma.finiteworld.structure;
 
+import io.github.kevhauma.finiteworld.IslandShape;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -33,21 +35,22 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public record StructureStarts(ChunkGeneratorStructureState state, ChunkGenerator generator,
 	RegistryAccess registries, StructureTemplateManager templates, LevelHeightAccessor heights) {
-	/** The set's start chunks whose centre is inside the radius: placement candidates that pass its frequency and exclusion checks. */
-	public Stream<ChunkPos> startChunks(StructureSet set, float radius) {
+	/** The set's start chunks whose centre is inside the island shape: placement candidates that pass its frequency and exclusion checks. */
+	public Stream<ChunkPos> startChunks(StructureSet set, IslandShape shape) {
 		Stream<ChunkPos> candidates = switch (set.placement()) {
 			case AnchoredStructurePlacement anchored -> this.state.getRingPositionsFor(anchored).stream();
 			// shortcut: calling this for a rings set while the state computes its ring positions races; no fallback checks a rings set (stronghold never misses, STR-1).
 			case ConcentricRingsStructurePlacement rings -> this.state.getRingPositionsFor(rings).stream();
 			case RandomSpreadStructurePlacement spread -> {
-				int regions = (int) Math.ceil(radius / 16.0 / spread.spacing());
-				yield IntStream.rangeClosed(-regions, regions).boxed()
-					.flatMap(gx -> IntStream.rangeClosed(-regions, regions)
+				int regionsX = (int) Math.ceil(shape.halfX() / 16.0 / spread.spacing());
+				int regionsZ = (int) Math.ceil(shape.halfZ() / 16.0 / spread.spacing());
+				yield IntStream.rangeClosed(-regionsX, regionsX).boxed()
+					.flatMap(gx -> IntStream.rangeClosed(-regionsZ, regionsZ)
 						.mapToObj(gz -> spread.getPotentialStructureChunk(this.state.getLevelSeed(), gx * spread.spacing(), gz * spread.spacing())));
 			}
 			default -> Stream.empty();
 		};
-		return candidates.filter(chunk -> inside(chunk, radius) && set.placement().isStructureChunk(this.state, chunk.x(), chunk.z()));
+		return candidates.filter(chunk -> inside(chunk, shape) && set.placement().isStructureChunk(this.state, chunk.x(), chunk.z()));
 	}
 
 	/** The structure the set starts at this chunk: vanilla's weighted pick, retried without each invalid choice. */
@@ -99,7 +102,8 @@ public record StructureStarts(ChunkGeneratorStructureState state, ChunkGenerator
 			this.state.randomState(), this.templates, this.state.getLevelSeed(), chunk, this.heights, structure.value().biomes()::contains)).isPresent();
 	}
 
-	public static boolean inside(ChunkPos chunk, float radius) {
-		return (double) chunk.getMiddleBlockX() * chunk.getMiddleBlockX() + (double) chunk.getMiddleBlockZ() * chunk.getMiddleBlockZ() <= (double) radius * radius;
+	/** The chunk's middle is on or inside the island's outline. */
+	public static boolean inside(ChunkPos chunk, IslandShape shape) {
+		return shape.inland(chunk.getMiddleBlockX(), chunk.getMiddleBlockZ()) >= 0.0;
 	}
 }
