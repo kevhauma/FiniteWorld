@@ -72,7 +72,7 @@ these shapes refuse a size it can't fill, instead of each shape carrying its own
 
 | Ticket | Area | Title | Status |
 | --- | --- | --- | --- |
-| [EDGE-4](EDGE-4.md) | Edge | Island shape in the generator settings: circle, rectangle | open |
+| [EDGE-4](EDGE-4.md) | Edge | Island shape in the generator settings: circle, rectangle | done |
 | [ANC-4](ANC-4.md) | Anchors | Plan anchors inside the island shape | open |
 | [STR-3](STR-3.md) | Structures | Structure checks and fallback inside the island shape | open |
 | [UI-2](UI-2.md) | Radius UI | Shape choice on the Create World screen and the server config | open |

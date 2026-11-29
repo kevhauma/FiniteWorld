@@ -17,7 +17,7 @@ Fixes from the codebase reviews are tracked per review: [2026-11-22](tickets/m7-
 | [EDGE-1](tickets/m1-finite-ocean/EDGE-1.md) | P1 | Edge | Edge density function: no land past the radius | done |
 | [EDGE-2](tickets/m5-polish/EDGE-2.md) | P2 | Edge | Natural coastline: wandering outline and adaptive band width | open |
 | [EDGE-3](tickets/m5-polish/EDGE-3.md) | P2 | Edge | Coast traces the circle along the west of seed 12345 at radius 3000 | open |
-| [EDGE-4](tickets/m9-island-shape/EDGE-4.md) | P3 | Edge | Island shape in the generator settings: circle, rectangle | open |
+| [EDGE-4](tickets/m9-island-shape/EDGE-4.md) | P3 | Edge | Island shape in the generator settings: circle, rectangle | done |
 | [ISL-1](tickets/m11-resource-islands/ISL-1.md) | P3 | Islands | Raise small islands past the radius | open |
 | [ISL-2](tickets/m11-resource-islands/ISL-2.md) | P3 | Islands | Build each island from one material | open |
 | [TEST-1](tickets/m1-finite-ocean/TEST-1.md) | P1 | Verification | Automated guarantee check across seeds | done |
