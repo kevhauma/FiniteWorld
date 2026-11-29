@@ -9,6 +9,9 @@
 			"io.github.kevhauma.finiteworld.GuaranteeGameTest",
 			"io.github.kevhauma.finiteworld.AnchorPlanGameTest",
 			"io.github.kevhauma.finiteworld.RadiusGameTest"
+		],
+		"fabric-client-gametest": [
+			"io.github.kevhauma.finiteworld.CustomizeClientGameTest"
 		]
 	},
 	"depends": {

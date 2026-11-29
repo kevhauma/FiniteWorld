@@ -25,6 +25,12 @@ Top views of whole Finite worlds, pre-generated with [Chunky](https://modrinth.c
 | --- | --- |
 | ![Radius 3,000, seed 777: a large western island with badlands at its centre and a frozen coast, a chain of islands to the south and east](docs/images/showcase-r3000-seed777.jpg) | ![Radius 3,000, seed 2026: one continent with badlands and desert in the north, ice spikes in the east and rivers throughout](docs/images/showcase-r3000-seed2026.jpg) |
 
+**Square, rectangle and triangle**, seed 12345, at the same scale. Each size is measured from the centre to the edge.
+
+| Square 3,000 | Rectangle 3,000 × 6,000 | Triangle 3,000 |
+| --- | --- | --- |
+| ![Square 3,000, seed 12345: a square island with rounded corners, badlands in the northwest and a snowfield in the east](docs/images/showcase-square3000.jpg) | ![Rectangle 3,000 by 6,000, seed 12345: an island twice as long north to south as it is wide, with a separate northern part and snowfields along its length](docs/images/showcase-rectangle3000x6000.jpg) | ![Triangle 3,000, seed 12345: a triangular island pointing north, its apex a separate island, with badlands and a large snowfield in the middle](docs/images/showcase-triangle3000.jpg) |
+
 **Close-ups**, 1 block per pixel, 800 × 800 blocks each:
 
 | | |
@@ -39,6 +45,10 @@ Top views of whole Finite worlds, pre-generated with [Chunky](https://modrinth.c
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Download the newest `finiteworld-<version>.jar` from [GitHub Releases](https://github.com/kevhauma/FiniteWorld/releases) (releases are marked pre-release for now) and put it with [Fabric API](https://modrinth.com/mod/fabric-api) in your `mods` folder. To build it yourself, run `./gradlew build` (see [Development](#development)); the jar lands in `build/libs/`.
 3. Start the game, open **Create World**, and under **World Type** pick **Finite**. Pick the island's shape and size with **Customize**: Round, Square, Rectangle or Triangle, each size measured from the centre to the edge (default Round 4,000 blocks, each size from 3,000 to 20,000; Square 3,000 is 6,000 blocks across; a Triangle points north and its radius reaches the middle of each side). The shape is fixed once the world is created. Normal worlds are not affected.
+
+| World Type: Finite | Customize |
+| --- | --- |
+| ![The Create World screen's World tab with World Type set to Finite and a Customize button beside it](docs/images/create-world-finite.png) | ![The Finite World Settings screen: an Island shape button set to Round and an island radius field holding 4000](docs/images/customize-finite.png) |
 
 On a dedicated server, install the same two jars in the server's `mods` folder and set the world type in `server.properties` before the world is first created:
 
@@ -65,6 +75,7 @@ Requires JDK 25 (`JAVA_HOME` pointing to it). Use the Gradle wrapper; no global 
 ```sh
 ./gradlew build       # build the mod jar into build/libs/ (runs unit and game tests)
 ./gradlew runGameTest # only the game tests
+./gradlew runClientGameTest # the Customize screen in a game window; saves the README's two screenshots to build/run/clientGameTest/screenshots/
 ./gradlew runClient   # start Minecraft with the mod
 ./gradlew runServer   # start a dedicated server with the mod
 ```
