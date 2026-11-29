@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.kevhauma.finiteworld.IslandShape;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.Anchor;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.Biome;
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.Test;
 
 class AnchorPlannerTest {
 	private static final float RADIUS = 4000.0F;
+	private static final IslandShape CIRCLE = new IslandShape.Circle(RADIUS);
+	private static final IslandShape RECTANGLE = new IslandShape.Rectangle(3000.0F, 5000.0F);
 	private static final float BAND = 500.0F;
 	private static final int STEP = 64;
 	private static final float OPEN = Float.POSITIVE_INFINITY;
@@ -46,8 +49,24 @@ class AnchorPlannerTest {
 	).toList();
 
 	@Test
-	void sameClimateGivesTheSamePlan() {
-		assertEquals(plan(), plan());
+	void sameClimateAndShapeGiveTheSamePlan() {
+		assertAll(Stream.of(CIRCLE, RECTANGLE).map(shape -> () -> assertEquals(plan(shape), plan(shape), shape::toString)));
+	}
+
+	@Test
+	void circlePlansAsTheRadiusDidBeforeShapes() {
+		// Hashes of the radius-only planner's plans (before ANC-4) with this climate and checklist.
+		assertEquals(-1632577408, plan(new IslandShape.Circle(3000.0F)).hashCode());
+		assertEquals(886453614, plan(CIRCLE).hashCode());
+	}
+
+	@Test
+	void rectangleAnchorsStayBandInlandAndReachPastTheInscribedCircle() {
+		List<Anchor> anchors = plan(RECTANGLE).anchors();
+		assertEquals(CHECKLIST.size(), anchors.size());
+		// Inland changes at most one block per block, so a centre band + reach inland keeps the whole disc band inland.
+		assertAll(anchors.stream().map(a -> () -> assertTrue(RECTANGLE.inland(a.x(), a.z()) >= BAND + a.radius(), () -> a + " reaches into the band")));
+		assertTrue(anchors.stream().anyMatch(a -> Math.abs(a.z()) > RECTANGLE.minSize()), "every anchor sits inside the inscribed circle");
 	}
 
 	@Test
@@ -81,7 +100,7 @@ class AnchorPlannerTest {
 	void offsetIsCappedAtMaxOffset() {
 		// Continentalness below -3 is out of reach (the climate spans -1..1), so the pull is capped.
 		Biome unreachable = new Biome("unreachable", List.of(new Box(List.of(ANY, ANY, new Range(-OPEN, -3.0F), ANY, ANY))));
-		Anchor anchor = AnchorPlanner.plan(CLIMATE, List.of(unreachable), RADIUS, BAND, STEP).anchors().getFirst();
+		Anchor anchor = AnchorPlanner.plan(CLIMATE, List.of(unreachable), CIRCLE, BAND, STEP).anchors().getFirst();
 		assertEquals(-AnchorPlanner.MAX_OFFSET, (float) anchor.offset().get(2));
 		assertTrue(plan().anchors().stream().flatMap(a -> a.offset().stream()).allMatch(o -> Math.abs(o) <= AnchorPlanner.MAX_OFFSET));
 	}
@@ -121,7 +140,11 @@ class AnchorPlannerTest {
 	}
 
 	private static AnchorPlan plan() {
-		return AnchorPlanner.plan(CLIMATE, CHECKLIST, RADIUS, BAND, STEP);
+		return plan(CIRCLE);
+	}
+
+	private static AnchorPlan plan(IslandShape shape) {
+		return AnchorPlanner.plan(CLIMATE, CHECKLIST, shape, BAND, STEP);
 	}
 
 	private static Anchor anchor(String biome) {

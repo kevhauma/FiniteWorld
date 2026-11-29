@@ -130,6 +130,29 @@ public class AnchorPlanGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * ANC-4: the largest square (20,000, 40,000 across) plans in about 2.5 s, the radius-20,000 budget scaled by its area.
+	 * The log carries both times; the bound is 4x the budget, so a slow or busy runner can't fail the build, only a real regression.
+	 */
+	@GameTest
+	public void largestSquarePlansInBudget(GameTestHelper helper) {
+		RegistryAccess registries = helper.getLevel().registryAccess();
+		HolderGetter<NormalNoise> noises = registries.lookupOrThrow(Registries.NOISE);
+		NoiseGeneratorSettings finite = ((NoiseBasedChunkGenerator) GuaranteeGameTest.finiteOverworld(registries).generator()).generatorSettings().value();
+		List<Long> millis = Stream.of(new IslandShape.Circle(FiniteRadius.MAX), new IslandShape.Rectangle(FiniteRadius.MAX, FiniteRadius.MAX))
+			.map(shape -> {
+				NoiseGeneratorSettings settings = FiniteRadius.withShape(finite, shape);
+				long start = System.nanoTime();
+				GuaranteeGameTest.planOf(RandomState.create(noises, SEED, settings), settings);
+				long ms = (System.nanoTime() - start) / 1_000_000;
+				FiniteWorld.LOGGER.info("[ANC-4] seed {} {}: planned in {} ms", SEED, shape, ms);
+				return ms;
+			})
+			.toList();
+		helper.assertTrue(millis.getLast() <= 10_000, Component.literal("The largest square planned in " + millis.getLast() + " ms"));
+		helper.succeed();
+	}
+
 	/** A fresh RandomState with every router function compiled, as world generation does. */
 	private static RandomState compileRouter(HolderGetter<NormalNoise> noises, long seed, NoiseGeneratorSettings settings) {
 		RandomState random = RandomState.create(noises, seed, settings);

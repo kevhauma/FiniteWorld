@@ -48,8 +48,7 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
  * {@code exclude} biomes ({@code #minecraft:is_ocean}); the codec resolves both from the registries at
  * datapack load, so nothing is hardcoded.
  * <p>
- * The island's outline is inline ({@link IslandShape}); until ANC-4 the planner works in the shape's largest circle
- * around the origin ({@link IslandShape#minSize()}), which is the shape itself for a circle.
+ * The island's outline is inline ({@link IslandShape}); the planner places anchors over the whole shape (ANC-4).
  */
 public record AnchorPlanFunction(
 	IslandShape shape, float band, Holder<MultiNoiseBiomeSourceParameterList> biomes, HolderSet<Biome> exclude,
@@ -130,7 +129,7 @@ public record AnchorPlanFunction(
 		FiniteWorld.LOGGER.debug("Checklist from {} minus {}: {} biomes, {} boxes: {}",
 			this.biomes.getRegisteredName(), this.exclude.unwrapKey().map(tag -> "#" + tag.location()).orElse("a biome list"),
 			checklist.size(), checklist.stream().mapToInt(biome -> biome.boxes().size()).sum(), checklist.stream().map(AnchorPlanner.Biome::id).toList());
-		AnchorPlan plan = AnchorPlanner.plan(climate, checklist, this.shape.minSize(), this.band, STEP);
+		AnchorPlan plan = AnchorPlanner.plan(climate, checklist, this.shape, this.band, STEP);
 		// The hash is stable across runs (records of ints, floats and strings), so restarts and servers can be compared from the log.
 		FiniteWorld.LOGGER.info("Planned {} anchors for {} band {}: {} grid points (step {}) in {} ms, plan hash {}",
 			plan.anchors().size(), this.shape, (int) this.band, plan.gridPoints(), STEP, (System.nanoTime() - start) / 1_000_000, plan.hashCode());

@@ -1,5 +1,7 @@
 package io.github.kevhauma.finiteworld.anchor;
 
+import io.github.kevhauma.finiteworld.IslandShape;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -11,7 +13,7 @@ import java.util.stream.Stream;
 
 /**
  * Anchor planning, free of Minecraft types (ANC-2). Samples the unanchored climate on a coarse grid
- * across the disc inside the edge band and scores every spot per checklist biome: its climate distance
+ * over the island shape, at least the edge band inland (ANC-4), and scores every spot per checklist biome: its climate distance
  * to the biome's nearest parameter box plus its neighbours' mean distance. The hardest biomes (worst
  * best score) are placed first, each at its best spot that keeps the spacing, refined on a finer grid
  * around it. Each anchor records the offset that pulls its spot into the box.
@@ -63,33 +65,46 @@ public final class AnchorPlanner {
 	public record AnchorPlan(int gridPoints, List<Anchor> anchors) {
 	}
 
-	/** {@code climate} in router order; one anchor per checklist biome, its whole disc inside {@code radius - band}. */
-	public static AnchorPlan plan(List<Climate> climate, List<Biome> checklist, float radius, float band, int step) {
-		Grid grid = Grid.sample(climate, radius - band, step);
-		float maxCentre = radius - band - ANCHOR_RADIUS;
+	/** {@code climate} in router order; one anchor per checklist biome, its whole disc at least {@code band} inland of the shape. */
+	public static AnchorPlan plan(List<Climate> climate, List<Biome> checklist, IslandShape shape, float band, int step) {
+		// Inland changes at most one block per block, so a centre band + ANCHOR_RADIUS inland keeps its whole disc band inland.
+		Room centres = (x, z) -> shape.inland(x, z) >= band + ANCHOR_RADIUS;
+		Grid grid = Grid.sample(climate, shape, band, centres, step);
 		List<Target> hardestFirst = checklist.stream()
-			.map(biome -> Target.of(biome, grid, maxCentre))
+			.map(biome -> Target.of(biome, grid))
 			.sorted(Comparator.comparingDouble(Target::best).reversed())
 			.toList();
 		List<Anchor> anchors = new ArrayList<>();
-		hardestFirst.forEach(target -> anchors.add(target.place(climate, grid, maxCentre, anchors)));
+		hardestFirst.forEach(target -> anchors.add(target.place(climate, grid, centres, anchors)));
 		return new AnchorPlan(grid.points(), List.copyOf(anchors));
 	}
 
+	/** Whether a block column has room for something: an anchor centre, say. */
+	@FunctionalInterface
+	private interface Room {
+		boolean holds(int x, int z);
+	}
+
 	/**
-	 * Climate samples on a square grid of side {@code 2 * half + 1} centred on the origin: one array per parameter
-	 * (0 outside the disc), which points lie inside the disc, and each point's neighbours inside it.
+	 * Climate samples on a grid of {@code 2 * halfX + 1} rows (x) by {@code 2 * halfZ + 1} columns (z) centred on the
+	 * origin: one array per parameter (0 outside), which points lie at least the band inland, which can hold an anchor
+	 * centre, and each point's neighbours inside.
 	 */
-	private record Grid(int step, int half, boolean[] inside, float[][] columns, int[][] neighbours) {
-		static Grid sample(List<Climate> climate, float radius, int step) {
-			int half = (int) radius / step;
-			int n = 2 * half + 1;
-			boolean[] inside = new boolean[n * n];
-			float[][] columns = new float[PARAMETERS][n * n];
-			for (int i = 0; i < n * n; i++) {
-				int x = coordinate(i / n, half, step);
-				int z = coordinate(i % n, half, step);
-				inside[i] = (double) x * x + (double) z * z <= (double) radius * radius;
+	private record Grid(int step, int halfX, int halfZ, boolean[] inside, boolean[] centre, float[][] columns, int[][] neighbours) {
+		static Grid sample(List<Climate> climate, IslandShape shape, float band, Room centres, int step) {
+			// Every shape is at most its half-extent minus |x| inland, so band-inland points lie within these.
+			int halfX = (int) (shape.halfX() - band) / step;
+			int halfZ = (int) (shape.halfZ() - band) / step;
+			int n = 2 * halfZ + 1;
+			int size = (2 * halfX + 1) * n;
+			boolean[] inside = new boolean[size];
+			boolean[] centre = new boolean[size];
+			float[][] columns = new float[PARAMETERS][size];
+			for (int i = 0; i < size; i++) {
+				int x = coordinate(i / n, halfX, step);
+				int z = coordinate(i % n, halfZ, step);
+				inside[i] = shape.inland(x, z) >= band;
+				centre[i] = inside[i] && centres.holds(x, z);
 				if (inside[i]) {
 					float[] values = AnchorPlanner.sample(climate, x, z);
 					for (int p = 0; p < PARAMETERS; p++) {
@@ -97,12 +112,12 @@ public final class AnchorPlanner {
 					}
 				}
 			}
-			int[][] neighbours = IntStream.range(0, n * n)
+			int[][] neighbours = IntStream.range(0, size)
 				.mapToObj(i -> IntStream.of(i % n > 0 ? i - 1 : -1, i % n < n - 1 ? i + 1 : -1, i - n, i + n)
 					.filter(j -> j >= 0 && j < inside.length && inside[j])
 					.toArray())
 				.toArray(int[][]::new);
-			return new Grid(step, half, inside, columns, neighbours);
+			return new Grid(step, halfX, halfZ, inside, centre, columns, neighbours);
 		}
 
 		/** Block coordinate of row or column {@code index}. */
@@ -111,11 +126,11 @@ public final class AnchorPlanner {
 		}
 
 		int x(int i) {
-			return coordinate(i / (2 * this.half + 1), this.half, this.step);
+			return coordinate(i / (2 * this.halfZ + 1), this.halfX, this.step);
 		}
 
 		int z(int i) {
-			return coordinate(i % (2 * this.half + 1), this.half, this.step);
+			return coordinate(i % (2 * this.halfZ + 1), this.halfZ, this.step);
 		}
 
 		/** The climate at point {@code i}, in router order. */
@@ -132,9 +147,9 @@ public final class AnchorPlanner {
 		}
 	}
 
-	/** A biome with its box cores and its score at every grid point (NaN outside the disc). */
+	/** A biome with its box cores and its score at every grid point (NaN outside). */
 	private record Target(Biome biome, float[][] cores, float[] score, float best) {
-		static Target of(Biome biome, Grid grid, float maxCentre) {
+		static Target of(Biome biome, Grid grid) {
 			float[][] cores = merge(biome.boxes()).stream()
 				.map(box -> box.ranges().stream().map(Range::core).flatMap(r -> Stream.of(r.min(), r.max())).toList())
 				.map(AnchorPlanner::toArray)
@@ -145,18 +160,18 @@ public final class AnchorPlanner {
 				score[i] = distance[i] + mean(distance, grid.neighbours()[i], distance[i]);
 			}
 			float best = (float) IntStream.range(0, score.length)
-				.filter(i -> !Float.isNaN(score[i]) && inside(grid.x(i), grid.z(i), maxCentre))
+				.filter(i -> grid.centre()[i])
 				.mapToDouble(i -> score[i])
 				.min()
 				.orElseThrow(() -> new IllegalStateException("No room for anchors: radius minus band is under " + ANCHOR_RADIUS));
 			return new Target(biome, cores, score, best);
 		}
 
-		Anchor place(List<Climate> climate, Grid grid, float maxCentre, List<Anchor> placed) {
+		Anchor place(List<Climate> climate, Grid grid, Room centres, List<Anchor> placed) {
 			// The lowest score that keeps the spacing; fits() runs only for a better score (a loop, as this scans every grid point).
 			int coarse = -1;
 			for (int i = 0; i < this.score.length; i++) {
-				if (this.score[i] < (coarse < 0 ? Float.POSITIVE_INFINITY : this.score[coarse]) && fits(grid.x(i), grid.z(i), maxCentre, placed)) {
+				if (this.score[i] < (coarse < 0 ? Float.POSITIVE_INFINITY : this.score[coarse]) && fits(grid.x(i), grid.z(i), centres, placed)) {
 					coarse = i;
 				}
 			}
@@ -168,7 +183,7 @@ public final class AnchorPlanner {
 			Spot centre = this.spot(grid.x(coarse), grid.z(coarse), grid.climate(coarse));
 			Spot best = Stream.concat(Stream.of(centre), IntStream.rangeClosed(-2, 2).boxed()
 					.flatMap(dx -> IntStream.rangeClosed(-2, 2).filter(dz -> dx != 0 || dz != 0).mapToObj(dz -> new Column(centre.x() + dx * fine, centre.z() + dz * fine)))
-					.filter(c -> fits(c.x(), c.z(), maxCentre, placed))
+					.filter(c -> fits(c.x(), c.z(), centres, placed))
 					.map(c -> this.spot(c.x(), c.z(), sample(climate, c.x(), c.z()))))
 				.min(Comparator.comparingDouble(Spot::distance))
 				.orElseThrow();
@@ -261,13 +276,9 @@ public final class AnchorPlanner {
 		return array;
 	}
 
-	private static boolean inside(int x, int z, float maxCentre) {
-		return (double) x * x + (double) z * z <= (double) maxCentre * maxCentre;
-	}
-
 	// Loops, not streams, in this and mean(): both run per grid point per biome.
-	private static boolean fits(int x, int z, float maxCentre, List<Anchor> placed) {
-		if (!inside(x, z, maxCentre)) {
+	private static boolean fits(int x, int z, Room centres, List<Anchor> placed) {
+		if (!centres.holds(x, z)) {
 			return false;
 		}
 		for (Anchor a : placed) {
@@ -291,7 +302,7 @@ public final class AnchorPlanner {
 
 	/**
 	 * Squared climate distance from every grid point to the nearest box core (vanilla's fitness, without
-	 * depth and offset), NaN outside the disc. Hot loop (boxes x parameters x grid points): box by box over
+	 * depth and offset), NaN outside. Hot loop (boxes x parameters x grid points): box by box over
 	 * flat per-parameter arrays, so the JIT can vectorise the inner loop.
 	 */
 	private static float[] distances(float[][] cores, Grid grid) {
