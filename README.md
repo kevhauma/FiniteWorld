@@ -105,7 +105,7 @@ generator-settings={"radius"\:3000}
 
 Set `accept-download: true` in `config/bluemap/core.conf`; the map is then at <http://localhost:8100>.
 
-`bash tools/test-server/pregen.sh <server-dir> 3000 [more radii...]` (Git Bash) creates each world `rN` and pre-generates it with Chunky out to radius + 512; finished worlds are skipped and interrupted ones resume. `python tools/test-server/markers.py <server-dir> 3000 build/run/gameTest/logs/latest.log` then adds BlueMap markers for the radius, spawn, the biome anchors and every structure (run `./gradlew build` first for the anchors, and `bluemap reload` on the server after).
+`bash tools/test-server/pregen.sh <server-dir> 3000 [more radii...]` (Git Bash) creates each world `rN` and pre-generates it with Chunky out to radius + 512; finished worlds are skipped and interrupted ones resume. `python tools/test-server/markers.py <server-dir> 3000 build/run/gameTest/logs/latest.log` (or `3000x20000` for a rectangle world `r3000x20000`) then adds BlueMap markers for the island outline, spawn, the biome anchors and every structure (run `./gradlew build` first for the anchors, and `bluemap reload` on the server after).
 
 `python tools/test-server/mapshot.py <server-dir>/bluemap/web/maps/rN <lod> out.jpg [--crop X0 Z0 X1 Z1] [--width PX]` stitches a rendered map's low-res tiles into one top-view image (lod 1 is 1 block per pixel, each next lod 5 times coarser); the [showcase](#showcase) images were made with it. Add `SEED=777` before `pregen.sh` for a world with another seed, named `rN-s777`.
 

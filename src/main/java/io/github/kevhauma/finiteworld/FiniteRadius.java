@@ -12,7 +12,6 @@ import java.util.stream.Collectors;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.serialization.Codec;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -27,20 +26,19 @@ import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
 import net.minecraft.world.level.levelgen.densityfunction.DfRewriteRule;
 
 /**
- * The world radius, chosen once at world creation (UI-1). It lives in the {@code radius} field of every
- * {@code finiteworld:edge}, {@code finiteworld:edge_cap} and {@code finiteworld:anchor_plan} node; a new radius
+ * The island's size and shape, chosen once at world creation (UI-1, EDGE-4). The {@link IslandShape} lives inline in
+ * every {@code finiteworld:edge}, {@code finiteworld:edge_cap} and {@code finiteworld:anchor_plan} node; a new shape
  * rewrites those nodes, which inlines them (and the path to them) into the noise settings, so the world's saved
- * generator settings carry the radius itself.
+ * generator settings carry the shape itself.
  * <p>
- * The node types import {@link #CODEC} and this class imports them back: accepted, so the limits, parsing and
- * rewrite of the one setting stay in one place.
+ * The node types use {@link IslandShape#CODEC}, which checks the limits here, and this class imports them back:
+ * accepted, so the limits, parsing and rewrite of the one setting stay in one place.
  */
 public final class FiniteRadius {
+	/** Every size number of a shape is in [MIN, MAX]: a datapack or edited level.dat outside it fails to load. */
 	public static final int MIN = 3000;
-	// Planning cost grows with radius² (about 0.3 s at 4,000), so 20,000 keeps world creation to seconds.
+	// Planning cost grows with the area (about 0.3 s at radius 4,000), so 20,000 keeps world creation to seconds.
 	public static final int MAX = 20000;
-	/** The {@code radius} field of {@code edge}, {@code edge_cap} and {@code anchor_plan}: a datapack or edited level.dat outside [MIN, MAX] fails to load. */
-	public static final Codec<Float> CODEC = Codec.floatRange(MIN, MAX);
 
 	private FiniteRadius() {
 	}
@@ -55,27 +53,27 @@ public final class FiniteRadius {
 		}
 	}
 
-	/** The radius of a Finite overworld (its final density's {@code finiteworld:edge_cap}), empty for any other generator. */
-	public static Optional<Float> of(WorldDimensions dimensions) {
+	/** The shape of a Finite overworld (its final density's {@code finiteworld:edge_cap}), empty for any other generator. */
+	public static Optional<IslandShape> of(WorldDimensions dimensions) {
 		return dimensions.overworld() instanceof NoiseBasedChunkGenerator generator ? of(generator.generatorSettings().value()) : Optional.empty();
 	}
 
-	public static Optional<Float> of(NoiseGeneratorSettings settings) {
+	public static Optional<IslandShape> of(NoiseGeneratorSettings settings) {
 		return DfRewriteRule.INLINE_REFERENCE.rewrite(settings.noiseRouter().finalDensity()) instanceof EdgeCapDensityFunction cap
-			? Optional.of(cap.radius())
+			? Optional.of(cap.shape())
 			: Optional.empty();
 	}
 
-	/** The dimensions with the Finite overworld at this radius, held directly so it is saved with the world. */
-	public static WorldDimensions withRadius(WorldDimensions dimensions, HolderLookup.Provider registries, float radius) {
+	/** The dimensions with the Finite overworld in this shape, held directly so it is saved with the world. */
+	public static WorldDimensions withShape(WorldDimensions dimensions, HolderLookup.Provider registries, IslandShape shape) {
 		NoiseBasedChunkGenerator overworld = (NoiseBasedChunkGenerator) dimensions.overworld();
-		NoiseGeneratorSettings settings = withRadius(overworld.generatorSettings().value(), radius);
+		NoiseGeneratorSettings settings = withShape(overworld.generatorSettings().value(), shape);
 		return dimensions.replaceOverworldGenerator(registries, new NoiseBasedChunkGenerator(overworld.getBiomeSource(), Holder.direct(settings)));
 	}
 
 	/**
 	 * Dedicated servers: {@code level-type=finiteworld:finite} with {@code generator-settings={"radius":5000}}.
-	 * Like vanilla's Superflat settings, a bad value is logged and the preset's radius kept.
+	 * Like vanilla's Superflat settings, a bad value is logged and the preset's shape kept.
 	 */
 	public static WorldDimensions withConfiguredRadius(WorldDimensions dimensions, HolderLookup.Provider registries, JsonObject config) {
 		JsonElement value = config.get("radius");
@@ -85,18 +83,18 @@ public final class FiniteRadius {
 		OptionalInt radius = value.isJsonPrimitive() ? parse(value.getAsString()) : OptionalInt.empty();
 		if (radius.isEmpty()) {
 			FiniteWorld.LOGGER.error("generator-settings radius {} is not a whole number from {} to {}; keeping {}",
-				value, MIN, MAX, of(dimensions).orElseThrow().intValue());
+				value, MIN, MAX, of(dimensions).orElseThrow());
 			return dimensions;
 		}
-		return withRadius(dimensions, registries, radius.getAsInt());
+		return withShape(dimensions, registries, new IslandShape.Circle(radius.getAsInt()));
 	}
 
 	/**
-	 * The settings with every radius node at this radius.
-	 * {@code spawn_target} only holds references, so it is left alone (see {@link #withRadius(List, float)}).
+	 * The settings with every shape node in this shape.
+	 * {@code spawn_target} only holds references, so it is left alone (see {@link #withShape(List, IslandShape)}).
 	 */
-	public static NoiseGeneratorSettings withRadius(NoiseGeneratorSettings settings, float radius) {
-		DfRewriteRule rule = rule(radius);
+	public static NoiseGeneratorSettings withShape(NoiseGeneratorSettings settings, IslandShape shape) {
+		DfRewriteRule rule = rule(shape);
 		NoiseRouter r = settings.noiseRouter();
 		NoiseRouter router = new NoiseRouter(rule.rewrite(r.temperature()), rule.rewrite(r.vegetation()), rule.rewrite(r.continents()),
 			rule.rewrite(r.erosion()), rule.rewrite(r.depth()), rule.rewrite(r.ridges()), rule.rewrite(r.chunkSurfaceLevel()), rule.rewrite(r.finalDensity()));
@@ -111,11 +109,11 @@ public final class FiniteRadius {
 	}
 
 	/**
-	 * The spawn targets with their functions at this radius, for the spawn search only: they must stay references to be saved.
-	 * Without this the search would compile the registry's 4,000 anchor plan first, and the world would keep it.
+	 * The spawn targets with their functions in this shape, for the spawn search only: they must stay references to be saved.
+	 * Without this the search would compile the registry's radius-4,000 anchor plan first, and the world would keep it.
 	 */
-	public static List<SpawnTargetPoint> withRadius(List<SpawnTargetPoint> targets, float radius) {
-		DfRewriteRule rule = rule(radius);
+	public static List<SpawnTargetPoint> withShape(List<SpawnTargetPoint> targets, IslandShape shape) {
+		DfRewriteRule rule = rule(shape);
 		return targets.stream()
 			.map(target -> new SpawnTargetPoint(target.parameters().entrySet().stream().collect(Collectors.toMap(entry -> {
 				DensityFunction reference = new DensityFunctions.HolderHolder(entry.getKey());
@@ -125,16 +123,16 @@ public final class FiniteRadius {
 			.toList();
 	}
 
-	/** Replaces the radius bottom-up; untouched references stay references, rewritten ones are inlined by {@code HolderHolder}. */
-	private static DfRewriteRule rule(float radius) {
+	/** Replaces the shape bottom-up; untouched references stay references, rewritten ones are inlined by {@code HolderHolder}. */
+	private static DfRewriteRule rule(IslandShape shape) {
 		return new DfRewriteRule() {
 			@Override
 			public DensityFunction rewrite(DensityFunction function) {
 				return switch (function.rewriteChildren(this)) {
-					case EdgeDensityFunction e when e.radius() != radius -> e.withRadius(radius);
-					case EdgeCapDensityFunction c when c.radius() != radius -> new EdgeCapDensityFunction(c.input(), radius, c.seaLevel());
-					case AnchorPlanFunction p when p.radius() != radius ->
-						new AnchorPlanFunction(radius, p.band(), p.biomes(), p.exclude(), p.temperature(), p.vegetation(), p.continents(), p.erosion(), p.ridges());
+					case EdgeDensityFunction e when !e.shape().equals(shape) -> e.withShape(shape);
+					case EdgeCapDensityFunction c when !c.shape().equals(shape) -> new EdgeCapDensityFunction(c.input(), shape, c.seaLevel());
+					case AnchorPlanFunction p when !p.shape().equals(shape) ->
+						new AnchorPlanFunction(shape, p.band(), p.biomes(), p.exclude(), p.temperature(), p.vegetation(), p.continents(), p.erosion(), p.ridges());
 					case DensityFunction same -> same;
 				};
 			}

@@ -17,7 +17,7 @@ class EdgeFalloffTest {
 	void unchangedInsideTheBand() {
 		for (double distance : new double[] {0, 1000, 3000, RADIUS - BAND}) {
 			for (float c = -1.5F; c <= 1.5F; c += 0.01F) {
-				assertEquals(c, EdgeFalloff.apply(c, distance, RADIUS, BAND), "c=" + c + " d=" + distance);
+				assertEquals(c, EdgeFalloff.apply(c, RADIUS - distance, BAND), "c=" + c + " d=" + distance);
 			}
 		}
 	}
@@ -29,7 +29,7 @@ class EdgeFalloffTest {
 			float sign = Math.signum(ocean - c);
 			float previous = c;
 			for (double d = RADIUS - BAND; d <= RADIUS; d += 1.0) {
-				float value = EdgeFalloff.apply(c, d, RADIUS, BAND);
+				float value = EdgeFalloff.apply(c, RADIUS - d, BAND);
 				assertTrue(sign * (value - previous) >= 0, "not monotonic: c=" + c + " d=" + d);
 				// a 1-block step never moves more than smoothstep's peak slope (1.5 / band) allows
 				assertTrue(Math.abs(value - previous) <= Math.abs(ocean - c) * 1.5F / BAND + 1e-6F, "jump: c=" + c + " d=" + d);
@@ -43,7 +43,7 @@ class EdgeFalloffTest {
 	void alwaysInTheOceanRangePastTheRadius() {
 		for (double d : new double[] {RADIUS, RADIUS + 1, 4500, 10_000, 1_000_000}) {
 			for (float c = -3.0F; c <= 3.0F; c += 0.01F) {
-				float value = EdgeFalloff.apply(c, d, RADIUS, BAND);
+				float value = EdgeFalloff.apply(c, RADIUS - d, BAND);
 				assertTrue(value > MUSHROOM_FIELDS_MAX && value < COAST_MIN, "c=" + c + " d=" + d + " -> " + value);
 			}
 		}
@@ -67,15 +67,15 @@ class EdgeFalloffTest {
 			for (float band : new float[] {NARROW_BAND, 350.0F, BAND}) {
 				for (double d : new double[] {RADIUS, RADIUS + 1, 10_000}) {
 					for (float c = -3.0F; c <= 3.0F; c += 0.1F) {
-						float value = EdgeFalloff.apply(c, d + inset, RADIUS, band);
+						float value = EdgeFalloff.apply(c, RADIUS - d - inset, band);
 						assertTrue(value > MUSHROOM_FIELDS_MAX && value < COAST_MIN, "outline=" + outline + " band=" + band + " c=" + c + " d=" + d);
 					}
 				}
 			}
 		}
 		// the outline really moves the coast: a high outline pulls the full-ocean point inward by the depth
-		assertEquals(1.0F, EdgeFalloff.weight(RADIUS - OUTLINE_DEPTH + EdgeFalloff.inset(1.0F, OUTLINE_DEPTH), RADIUS, BAND));
-		assertTrue(EdgeFalloff.weight(RADIUS - OUTLINE_DEPTH + EdgeFalloff.inset(-1.0F, OUTLINE_DEPTH), RADIUS, BAND) < 1.0F);
+		assertEquals(1.0F, EdgeFalloff.weight(OUTLINE_DEPTH - EdgeFalloff.inset(1.0F, OUTLINE_DEPTH), BAND));
+		assertTrue(EdgeFalloff.weight(OUTLINE_DEPTH - EdgeFalloff.inset(-1.0F, OUTLINE_DEPTH), BAND) < 1.0F);
 	}
 
 	@Test

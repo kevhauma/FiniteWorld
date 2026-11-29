@@ -1,13 +1,14 @@
 """Writes BlueMap markers for a test-server world (docs/TEST-SERVER-PLAN.md) into its map config.
 
-Usage: python markers.py <server-dir> <radius> <gametest-log>
+Usage: python markers.py <server-dir> <shape> <gametest-log>
+  <shape> is a radius (3000) or a rectangle's east-west and north-south sizes, centre to edge (3000x20000).
   e.g. python tools/test-server/markers.py ../finite-test-server 3000 build/run/gameTest/logs/latest.log
 
-Markers, one toggleable marker set each: the radius and the generated edge (radius + 512), spawn, the
-47 biome anchors (from AnchorPlanGameTest's "[SRV] seed 12345 radius N" log line), and every structure
-start saved in the world's region files, one set per structure type. Sets with more than 100 markers
-(mineshafts, buried treasure, ...) start hidden. Replaces the marker-sets block at the end of
-config/bluemap/maps/rN.conf; run `bluemap reload` on the server afterwards. No re-render is needed.
+Markers, one toggleable marker set each: the island's outline and the generated edge (512 past it), spawn,
+the 47 biome anchors (from AnchorPlanGameTest's "[SRV] seed 12345 radius 3000" or "... rectangle 3000x20000"
+log line), and every structure start saved in the world's region files, one set per structure type. Sets with
+more than 100 markers (mineshafts, buried treasure, ...) start hidden. Replaces the marker-sets block at the end
+of config/bluemap/maps/r<shape>.conf; run `bluemap reload` on the server afterwards. No re-render is needed.
 """
 import glob, gzip, io, json, math, os, re, struct, sys, zlib
 from collections import defaultdict
@@ -67,9 +68,9 @@ def structure_starts(world):
                     yield sid, (x0 + x1) // 2, max(b[4] for b in boxes), (z0 + z1) // 2
 
 
-def anchors(log, radius):
-    """[(biome, x, z, r)] from the AnchorPlanGameTest line for seed 12345 at this radius."""
-    line = next(l for l in open(log, encoding='utf-8', errors='replace') if f'[SRV] seed 12345 radius {radius}:' in l)
+def anchors(log, name):
+    """[(biome, x, z, r)] from the AnchorPlanGameTest line for seed 12345 in this shape ("radius 3000")."""
+    line = next(l for l in open(log, encoding='utf-8', errors='replace') if f'[SRV] seed 12345 {name}:' in l)
     return [(b, int(x), int(z), int(r)) for b, x, z, r in
             re.findall(r'Anchor\[biome=([\w:]+), x=(-?\d+), z=(-?\d+), radius=(\d+)', line)]
 
@@ -77,6 +78,29 @@ def anchors(log, radius):
 def spawn(world):
     with gzip.open(os.path.join(world, 'level.dat')) as f:
         return root(f.read())['Data']['spawn']['pos']
+
+
+# IslandShape.Rectangle.CORNER: a rectangle's corners are rounded by the deepest the coast sits (band 500 + outline 300).
+CORNER = 800
+
+
+def shape(arg):
+    """(radius_x, radius_z, corner, name) for "3000" (a circle: a rounded box with corner = radius) or "3000x20000"."""
+    if 'x' in arg:
+        rx, rz = (int(v) for v in arg.split('x'))
+        return rx, rz, CORNER, f'rectangle {rx}x{rz}'
+    return int(arg), int(arg), int(arg), f'radius {arg}'
+
+
+def outline(rx, rz, c, n=256, y=64):
+    """The rounded box with half-extents rx, rz and corner radius c (IslandShape's outline): one quarter arc per corner."""
+    q = n // 4
+    pts = [(round((1 if k in (0, 3) else -1) * (rx - c) + c * math.cos(math.pi / 2 * (k + i / q))),
+            round((1 if k in (0, 1) else -1) * (rz - c) + c * math.sin(math.pi / 2 * (k + i / q))))
+           for k in range(4) for i in range(q + 1)]
+    pts = [p for i, p in enumerate(pts) if p != pts[i - 1]]  # a circle's arcs share their end points
+    assert max(abs(x) for x, _ in pts) == rx and max(abs(z) for _, z in pts) == rz, (rx, rz, c)
+    return [{'x': x, 'y': y, 'z': z} for x, z in pts + pts[:1]]
 
 
 def ring(r, n=256, y=None):
@@ -88,21 +112,22 @@ def label(sid):
     return sid.split(':')[-1].replace('_', ' ').capitalize()
 
 
-def circle(r, name, rgb):
-    return {'type': 'line', 'label': name, 'position': {'x': 0, 'y': 64, 'z': 0}, 'line': ring(r, y=64),
+def line(rx, rz, c, name, rgb):
+    return {'type': 'line', 'label': name, 'position': {'x': 0, 'y': 64, 'z': 0}, 'line': outline(rx, rz, c),
             'line-width': 3, 'line-color': {'r': rgb[0], 'g': rgb[1], 'b': rgb[2], 'a': 1.0}, 'max-distance': 100000}
 
 
-def marker_sets(radius, world, log):
+def marker_sets(arg, world, log):
+    rx, rz, c, name = shape(arg)
     sx, sy, sz = spawn(world)
     sets = {'finite-world': {'label': 'Finite World', 'toggleable': True, 'sorting': 0, 'markers': {
-        'radius': circle(radius, f'Radius {radius}', (255, 60, 60)),
-        'generated-edge': circle(radius + 512, f'Generated edge {radius + 512}', (255, 255, 255)),
+        'radius': line(rx, rz, c, name.capitalize(), (255, 60, 60)),
+        'generated-edge': line(rx + 512, rz + 512, c + 512, 'Generated edge (512 past the outline)', (255, 255, 255)),
         'spawn': {'type': 'poi', 'label': 'Spawn', 'position': {'x': sx, 'y': sy, 'z': sz},
                   'detail': f'Spawn ({sx}, {sy}, {sz})'}}}}
 
-    planned = anchors(log, radius)
-    assert len(planned) == 47, f'{len(planned)} anchors in the log for radius {radius}'
+    planned = anchors(log, name)
+    assert len(planned) == 47, f'{len(planned)} anchors in the log for {name}'
     sets['anchors'] = {'label': f'Biome anchors ({len(planned)})', 'toggleable': True, 'sorting': 1, 'markers': {
         f'anchor-{b.split(":")[-1]}': {
             'type': 'shape', 'label': f'Anchor: {label(b)}', 'position': {'x': x, 'y': 64, 'z': z},
@@ -125,10 +150,10 @@ def marker_sets(radius, world, log):
 
 
 if __name__ == '__main__':
-    server, radius, log = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-    world = os.path.join(server, f'r{radius}')
-    conf = os.path.join(server, 'config', 'bluemap', 'maps', f'r{radius}.conf')
-    sets, counts = marker_sets(radius, world, log)
+    server, arg, log = sys.argv[1], sys.argv[2], sys.argv[3]
+    world = os.path.join(server, f'r{arg}')
+    conf = os.path.join(server, 'config', 'bluemap', 'maps', f'r{arg}.conf')
+    sets, counts = marker_sets(arg, world, log)
     text = open(conf, encoding='utf-8').read()
     head, sep, _ = text.rpartition('\nmarker-sets:')
     assert sep, f'no marker-sets block in {conf}'

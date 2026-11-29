@@ -61,8 +61,8 @@ import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
 /**
- * TEST-1: builds the Finite world preset's generator for fixed seeds and radii and checks the
- * design's hard rules. Edge: no land past the radius (asserted). Biomes: every checklist biome inside
+ * TEST-1: builds the Finite world preset's generator for fixed seeds and shapes and checks the
+ * design's hard rules. Edge: no land past the outline (asserted; EDGE-4 adds a square and a rectangle). Biomes: every checklist biome inside
  * the radius, from the biome source with the anchored climate (asserted, ANC-3). SPAWN-1: the initial spawn (vanilla's search,
  * steered by the Finite {@code spawn_target}) is on land near the origin (asserted). UI-1: radius 5,000, a non-default radius.
  * Structures: every checklist structure starts inside the radius, from vanilla or an anchored fallback (STR-1 reports, STR-2 asserts).
@@ -70,8 +70,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 public class GuaranteeGameTest {
 	private static final ResourceKey<WorldPreset> FINITE = ResourceKey.create(Registries.WORLD_PRESET, FiniteWorld.id("finite"));
 	private static final List<Long> SEEDS = LongStream.rangeClosed(1, 20).boxed().toList();
-	private static final List<Float> RADII = List.of(3000.0F, 4000.0F, 5000.0F);
-	// Ocean floor is sampled on this grid from the radius out to EDGE_DEPTH past it.
+	private static final List<IslandShape> SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(4000.0F), new IslandShape.Circle(5000.0F),
+		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
+	// Ocean floor is sampled on this grid from the outline out to EDGE_DEPTH past it.
 	private static final int EDGE_STEP = 64;
 	private static final int EDGE_DEPTH = 1024;
 	// 32 blocks or finer, so a small biome is not stepped over.
@@ -105,15 +106,15 @@ public class GuaranteeGameTest {
 		// The design's checklist: vanilla's Overworld biome list without the ocean biomes.
 		Set<Holder<Biome>> checklist = biomes.possibleBiomes().stream().filter(biome -> !biome.is(BiomeTags.IS_OCEAN)).collect(Collectors.toSet());
 
-		List<Result> results = RADII.stream()
-			.flatMap(radius -> SEEDS.stream().map(seed -> new Run(seed, radius)))
+		List<Result> results = SHAPES.stream()
+			.flatMap(shape -> SEEDS.stream().map(seed -> new Run(seed, shape)))
 			.toList()
 			.parallelStream()
 			.map(run -> {
-				NoiseGeneratorSettings settings = FiniteRadius.withRadius(preset.generatorSettings().value(), run.radius());
+				NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), run.shape());
 				NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(biomes, Holder.direct(settings));
 				RandomState random = RandomState.create(registries.lookupOrThrow(Registries.NOISE), run.seed(), settings);
-				List<Point> edge = grid(EDGE_STEP, run.radius(), run.radius() + EDGE_DEPTH).toList();
+				List<Point> edge = grid(EDGE_STEP, run.shape(), -EDGE_DEPTH, 0).toList();
 				List<String> land = edge.stream()
 					.map(p -> new Floor(p, generator.getBaseHeight(p.x(), p.z(), Heightmap.Types.OCEAN_FLOOR_WG, heights, random)))
 					.filter(f -> f.y() > settings.seaLevel())
@@ -121,41 +122,41 @@ public class GuaranteeGameTest {
 						+ random.sampleBlockValueUncached(settings.noiseRouter().continents(), f.point().x(), 0, f.point().z()))
 					.toList();
 				AnchorPlan plan = planOf(random, settings);
-				return new Result(run.seed(), run.radius(), land, edge.size(), biomesInside(biomes, random, run.radius(), plan),
-					plan, landShares(biomes, random, run.radius()));
+				return new Result(run.seed(), run.shape(), land, edge.size(), biomesInside(biomes, random, run.shape(), plan),
+					plan, landShares(biomes, random, run.shape()));
 			})
 			.toList();
 
 		results.forEach(result -> FiniteWorld.LOGGER.info(
-			"[TEST-1] seed {} radius {}: edge {} land / {} columns; biomes {}/{} missing {}",
-			result.seed(), (int) result.radius(), result.landPastRadius().size(), result.edgeColumns(),
+			"[TEST-1] seed {} {}: edge {} land / {} columns; biomes {}/{} missing {}",
+			result.seed(), result.shape(), result.landPastOutline().size(), result.edgeColumns(),
 			checklist.stream().filter(result.found()::contains).count(), checklist.size(), names(missing(checklist, result))));
 		FiniteWorld.LOGGER.info("[ANC-3] largest |offset| per parameter (router order) over all plans: {}", IntStream.range(0, 5)
 			.mapToObj(p -> results.stream().flatMap(r -> r.plan().anchors().stream()).mapToDouble(a -> Math.abs(a.offset().get(p))).max().orElse(0)).toList());
-		results.forEach(r -> FiniteWorld.LOGGER.info("[CLIMATE] seed {} radius {}: land frozen {} hot {} desert {}",
-			r.seed(), (int) r.radius(), percent(r.shares().frozen()), percent(r.shares().hot()), percent(r.shares().desert())));
-		RADII.forEach(radius -> {
-			List<Shares> shares = results.stream().filter(r -> r.radius() == radius).map(Result::shares).toList();
-			FiniteWorld.LOGGER.info("[CLIMATE] radius {} over {} seeds: land frozen {}, hot {}, desert {}; "
+		results.forEach(r -> FiniteWorld.LOGGER.info("[CLIMATE] seed {} {}: land frozen {} hot {} desert {}",
+			r.seed(), r.shape(), percent(r.shares().frozen()), percent(r.shares().hot()), percent(r.shares().desert())));
+		SHAPES.forEach(shape -> {
+			List<Shares> shares = results.stream().filter(r -> r.shape().equals(shape)).map(Result::shares).toList();
+			FiniteWorld.LOGGER.info("[CLIMATE] {} over {} seeds: land frozen {}, hot {}, desert {}; "
 				+ "frozen over a third of the land in {} seeds, desert under 2% in {}",
-				radius.intValue(), shares.size(), spread(shares, Shares::frozen), spread(shares, Shares::hot), spread(shares, Shares::desert),
+				shape, shares.size(), spread(shares, Shares::frozen), spread(shares, Shares::hot), spread(shares, Shares::desert),
 				shares.stream().filter(s -> s.frozen() > 1.0 / 3).count(), shares.stream().filter(s -> s.desert() < 0.02).count());
 		});
-		RADII.forEach(radius -> FiniteWorld.LOGGER.info("[TEST-1] radius {}: missing in some seed {}", radius.intValue(),
-			names(results.stream().filter(r -> r.radius() == radius).flatMap(r -> missing(checklist, r).stream()).collect(Collectors.toSet()))));
+		SHAPES.forEach(shape -> FiniteWorld.LOGGER.info("[TEST-1] {}: missing in some seed {}", shape,
+			names(results.stream().filter(r -> r.shape().equals(shape)).flatMap(r -> missing(checklist, r).stream()).collect(Collectors.toSet()))));
 
-		List<Result> failed = results.stream().filter(result -> !result.landPastRadius().isEmpty()).toList();
-		helper.assertTrue(failed.isEmpty(), Component.literal("Land past the radius: " + failed.stream()
-			.map(r -> "seed " + r.seed() + " radius " + (int) r.radius() + " at " + r.landPastRadius().stream().limit(5).toList())
+		List<Result> failed = results.stream().filter(result -> !result.landPastOutline().isEmpty()).toList();
+		helper.assertTrue(failed.isEmpty(), Component.literal("Land past the outline: " + failed.stream()
+			.map(r -> "seed " + r.seed() + " " + r.shape() + " at " + r.landPastOutline().stream().limit(5).toList())
 			.collect(Collectors.joining("; "))));
 		List<String> uncovered = results.stream()
 			.filter(r -> !missing(checklist, r).isEmpty())
-			.map(r -> "seed " + r.seed() + " radius " + (int) r.radius() + " missing " + missing(checklist, r).stream()
+			.map(r -> "seed " + r.seed() + " " + r.shape() + " missing " + missing(checklist, r).stream()
 				.map(biome -> r.plan().anchors().stream().filter(a -> a.biome().equals(biome.getRegisteredName()))
 					.findFirst().map(Object::toString).orElse(biome.getRegisteredName()))
 				.toList())
 			.toList();
-		helper.assertTrue(uncovered.isEmpty(), Component.literal("Checklist biomes missing inside the radius: " + String.join("; ", uncovered)));
+		helper.assertTrue(uncovered.isEmpty(), Component.literal("Checklist biomes missing inside the outline: " + String.join("; ", uncovered)));
 		helper.succeed();
 	}
 
@@ -165,7 +166,7 @@ public class GuaranteeGameTest {
 		LevelStem overworld = finiteOverworld(registries);
 		NoiseBasedChunkGenerator preset = (NoiseBasedChunkGenerator) overworld.generator();
 		LevelHeightAccessor heights = heights(overworld);
-		NoiseGeneratorSettings settings = FiniteRadius.withRadius(preset.generatorSettings().value(), SPAWN_RADIUS);
+		NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), new IslandShape.Circle(SPAWN_RADIUS));
 		NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(preset.getBiomeSource(), Holder.direct(settings));
 		// The Default world's generator, logged beside each Finite spawn for comparison with a dedicated server.
 		NoiseBasedChunkGenerator vanilla = new NoiseBasedChunkGenerator(preset.getBiomeSource(),
@@ -201,7 +202,7 @@ public class GuaranteeGameTest {
 		List<String> off = IntStream.of(0, 300, 550, 800, 2000).boxed()
 			.flatMap(d -> IntStream.of(-64, 64, 200).mapToObj(y -> {
 				float value = random.sampleBlockValueUncached(ramp, d * 3 / 5, y, d * 4 / 5);
-				float old = EdgeFalloff.apply(1.0F, d, 800.0F, 500.0F);
+				float old = EdgeFalloff.apply(1.0F, 800.0 - d, 500.0F);
 				return Math.abs(value - old) <= 0.01F ? null : "distance " + d + " y " + y + ": " + value + ", was " + old;
 			}))
 			.filter(Objects::nonNull)
@@ -230,12 +231,13 @@ public class GuaranteeGameTest {
 		Holder<Structure> outpost = registries.lookupOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.PILLAGER_OUTPOST);
 		StructureSet villages = registries.lookupOrThrow(Registries.STRUCTURE_SET).getValueOrThrow(BuiltinStructureSets.VILLAGES);
 
+		// Circles only until STR-3.
 		List<StructureResult> results = STRUCTURE_RADII.stream()
-			.flatMap(radius -> STRUCTURE_SEEDS.stream().map(seed -> new Run(seed, radius)))
+			.flatMap(radius -> STRUCTURE_SEEDS.stream().map(seed -> new StructureRun(seed, radius)))
 			.toList()
 			.parallelStream()
 			.map(run -> {
-				NoiseGeneratorSettings settings = FiniteRadius.withRadius(preset.generatorSettings().value(), run.radius());
+				NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), new IslandShape.Circle(run.radius()));
 				NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(preset.getBiomeSource(), Holder.direct(settings));
 				StructureStarts starts = structureStarts(generator, registries, templates, heights, run.seed());
 				Map<Holder<Structure>, ChunkPos> fallback = startsInside(starts, run.radius(), true);
@@ -386,10 +388,10 @@ public class GuaranteeGameTest {
 		return LevelHeightAccessor.create(dimension.minY(), dimension.height());
 	}
 
-	/** Every biome the climate picks at the anchor centres and on a grid inside the radius, at the surface and at cave depths. */
-	private static Set<Holder<Biome>> biomesInside(MultiNoiseBiomeSource biomes, RandomState random, float radius, AnchorPlan plan) {
+	/** Every biome the climate picks at the anchor centres and on a grid inside the outline, at the surface and at cave depths. */
+	private static Set<Holder<Biome>> biomesInside(MultiNoiseBiomeSource biomes, RandomState random, IslandShape shape, AnchorPlan plan) {
 		Climate.Sampler climate = random.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
-		return Stream.concat(plan.anchors().stream().map(a -> new Point(a.x(), a.z())), grid(BIOME_STEP, 0, radius - 1)).<Holder<Biome>>mapMulti((p, found) -> {
+		return Stream.concat(plan.anchors().stream().map(a -> new Point(a.x(), a.z())), grid(BIOME_STEP, shape, 1, Double.POSITIVE_INFINITY)).<Holder<Biome>>mapMulti((p, found) -> {
 			int x = p.x();
 			int z = p.z();
 			// All climate noises but depth are 2D (y_scale 0), so one sample serves every height.
@@ -404,10 +406,10 @@ public class GuaranteeGameTest {
 		}).collect(Collectors.toSet());
 	}
 
-	/** Shares of the land columns (surface biome not an ocean) on the biome grid inside the radius, from the anchored climate. */
-	private static Shares landShares(MultiNoiseBiomeSource biomes, RandomState random, float radius) {
+	/** Shares of the land columns (surface biome not an ocean) on the biome grid inside the outline, from the anchored climate. */
+	private static Shares landShares(MultiNoiseBiomeSource biomes, RandomState random, IslandShape shape) {
 		Climate.Sampler climate = random.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
-		List<Column> land = grid(BIOME_STEP, 0, radius - 1)
+		List<Column> land = grid(BIOME_STEP, shape, 1, Double.POSITIVE_INFINITY)
 			.map(p -> {
 				float t = climate.temperature().sampleValue(p.x(), 0, p.z());
 				return new Column(t, biomes.getNoiseBiome(Climate.target(t, climate.humidity().sampleValue(p.x(), 0, p.z()),
@@ -439,14 +441,15 @@ public class GuaranteeGameTest {
 		return AnchorPlanFunction.planOf(random, settings).orElseThrow();
 	}
 
-	/** Grid points (x, z) whose distance from the origin lies in [min, max]. */
-	private static Stream<Point> grid(int step, double min, double max) {
-		int extent = (int) max / step * step;
-		return IntStream.iterate(-extent, x -> x <= extent, x -> x + step).boxed()
-			.flatMap(x -> IntStream.iterate(-extent, z -> z <= extent, z -> z + step).mapToObj(z -> new Point(x, z)))
+	/** Grid points (x, z) that lie [min, max] blocks inland of the shape's outline (negative past it). */
+	private static Stream<Point> grid(int step, IslandShape shape, double min, double max) {
+		int extentX = (int) (shape.halfX() - Math.min(min, 0)) / step * step;
+		int extentZ = (int) (shape.halfZ() - Math.min(min, 0)) / step * step;
+		return IntStream.iterate(-extentX, x -> x <= extentX, x -> x + step).boxed()
+			.flatMap(x -> IntStream.iterate(-extentZ, z -> z <= extentZ, z -> z + step).mapToObj(z -> new Point(x, z)))
 			.filter(p -> {
-				double distance = Math.sqrt((double) p.x() * p.x() + (double) p.z() * p.z());
-				return distance >= min && distance <= max;
+				double inland = shape.inland(p.x(), p.z());
+				return inland >= min && inland <= max;
 			});
 	}
 
@@ -458,14 +461,17 @@ public class GuaranteeGameTest {
 		return biomes.stream().map(Holder::getRegisteredName).sorted().toList();
 	}
 
-	private record Run(long seed, float radius) {
+	private record Run(long seed, IslandShape shape) {
+	}
+
+	private record StructureRun(long seed, float radius) {
 	}
 
 	private record StructureResult(long seed, float radius, Map<Holder<Structure>, ChunkPos> vanilla,
 		Map<Holder<Structure>, ChunkPos> fallback, List<ChunkPos> villages) {
 	}
 
-	private record Result(long seed, float radius, List<String> landPastRadius, int edgeColumns, Set<Holder<Biome>> found, AnchorPlan plan, Shares shares) {
+	private record Result(long seed, IslandShape shape, List<String> landPastOutline, int edgeColumns, Set<Holder<Biome>> found, AnchorPlan plan, Shares shares) {
 	}
 
 	private record Column(float temperature, Holder<Biome> biome) {

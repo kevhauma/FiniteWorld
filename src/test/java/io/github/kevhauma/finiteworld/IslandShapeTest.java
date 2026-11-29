@@ -1,0 +1,142 @@
+package io.github.kevhauma.finiteworld;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.kevhauma.finiteworld.IslandShape.Circle;
+import io.github.kevhauma.finiteworld.IslandShape.Rectangle;
+
+import java.util.Random;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class IslandShapeTest {
+	private static final Rectangle RECTANGLE = new Rectangle(3000.0F, 5000.0F);
+	private static final double EXACT = 1e-9;
+
+	@Test
+	void circleIsRadiusMinusDistance() {
+		Circle circle = new Circle(3000.0F);
+		assertEquals(3000.0, circle.inland(0, 0), EXACT);
+		assertEquals(0.0, circle.inland(1800, -2400), EXACT);
+		assertEquals(-1000.0, circle.inland(-4000, 0), EXACT);
+		assertEquals(3000.0F, circle.minSize());
+	}
+
+	@Test
+	void rectangleCentreIsItsShorterSizeInland() {
+		assertEquals(3000.0, RECTANGLE.inland(0, 0), EXACT);
+		assertEquals(3000.0F, RECTANGLE.minSize());
+	}
+
+	@Test
+	void rectangleSidesAreTheOutlineAtTheirSize() {
+		// radius_x east–west, radius_z north–south
+		assertEquals(0.0, RECTANGLE.inland(3000, 0), EXACT);
+		assertEquals(0.0, RECTANGLE.inland(-3000, 0), EXACT);
+		assertEquals(0.0, RECTANGLE.inland(0, 5000), EXACT);
+		assertEquals(0.0, RECTANGLE.inland(0, -5000), EXACT);
+		// Along a straight side, inland is the distance to that side.
+		assertEquals(500.0, RECTANGLE.inland(2500, 1000), EXACT);
+		assertEquals(1.0, RECTANGLE.inland(2999, -3000), EXACT);
+		assertEquals(1.0, RECTANGLE.inland(1000, 4999), EXACT);
+		// radius_x ≠ radius_z: 2,999 north of the centre is 2,001 from the north side, deeper than the east side's 3,000.
+		assertEquals(2001.0, RECTANGLE.inland(0, 2999), EXACT);
+	}
+
+	@Test
+	void rectangleCornersAreRoundedByTheDeepestCoast() {
+		float corner = Rectangle.CORNER;
+		double cx = 3000 - corner;
+		double cz = 5000 - corner;
+		// The box corner itself is past the outline; the arc around (cx, cz) is the outline.
+		assertEquals(corner - Math.hypot(corner, corner), RECTANGLE.inland(3000, 5000), EXACT);
+		assertTrue(RECTANGLE.inland(3000, 5000) < 0);
+		for (int a = 0; a <= 90; a += 15) {
+			double x = cx + corner * Math.cos(Math.toRadians(a));
+			double z = cz + corner * Math.sin(Math.toRadians(a));
+			assertEquals(0.0, RECTANGLE.inland(x, z), 1e-6, "angle " + a);
+		}
+		// The deepest band edge (800 inland with the preset's band and outline depth) shrinks the arc to its centre, never past it.
+		assertEquals(corner, RECTANGLE.inland(cx, cz), EXACT);
+	}
+
+	@Test
+	void rectangleOutsideIsNegative() {
+		assertEquals(-1000.0, RECTANGLE.inland(4000, 0), EXACT);
+		assertEquals(-1000.0, RECTANGLE.inland(0, -6000), EXACT);
+		assertEquals(-1000.0, RECTANGLE.inland(-1000, 6000), EXACT);
+		assertTrue(RECTANGLE.inland(20000, 20000) < -20000);
+	}
+
+	/** EdgeDensityFunction's volume early-out reads the column farthest from both axes as the volume's least inland one. */
+	@Test
+	void inlandNeverRisesAwayFromTheAxes() {
+		Random random = new Random(1);
+		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, new Rectangle(3000.0F, 20000.0F)}) {
+			for (int i = 0; i < 100_000; i++) {
+				double x = random.nextDouble(-25000, 25000);
+				double z = random.nextDouble(-25000, 25000);
+				double dx = Math.copySign(random.nextDouble(0, 100), x);
+				double dz = Math.copySign(random.nextDouble(0, 100), z);
+				assertTrue(shape.inland(x + dx, z + dz) <= shape.inland(x, z) + EXACT, shape + " at " + x + ", " + z);
+				assertEquals(shape.inland(x, z), shape.inland(-x, -z), EXACT);
+			}
+		}
+	}
+
+	@Test
+	void radiusOnlyIsACircleAndSavesWithoutShape() {
+		assertEquals(new Circle(4000.0F), parse("{\"radius\":4000}").getOrThrow());
+		assertEquals(new Circle(4000.0F), parse("{\"shape\":\"circle\",\"radius\":4000}").getOrThrow());
+		assertEquals(json("{\"radius\":4000.0}"), encode(new Circle(4000.0F)));
+	}
+
+	@Test
+	void rectangleRoundTrips() {
+		assertEquals(RECTANGLE, parse("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}").getOrThrow());
+		assertEquals(json("{\"shape\":\"rectangle\",\"radius_x\":3000.0,\"radius_z\":5000.0}"), encode(RECTANGLE));
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+		"radius, '{\"radius\":%s}'",
+		"radius_x, '{\"shape\":\"rectangle\",\"radius_x\":%s,\"radius_z\":5000}'",
+		"radius_z, '{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":%s}'"
+	})
+	void sizesOutsideTheLimitsAreRejectedByName(String field, String template) {
+		assertTrue(parse(template.formatted(3000)).isSuccess());
+		assertTrue(parse(template.formatted(20000)).isSuccess());
+		for (String size : new String[] {"2999", "20001", "-4000"}) {
+			DataResult<IslandShape> result = parse(template.formatted(size));
+			String message = result.error().orElseThrow(() -> new AssertionError(field + " " + size + " decoded")).message();
+			assertTrue(message.contains(field + " " + Float.parseFloat(size)) && message.contains("3000 to 20000"), message);
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{}", "{\"shape\":\"triangle\",\"radius\":4000}", "{\"shape\":\"rectangle\",\"radius\":4000}",
+		"{\"shape\":\"rectangle\",\"radius_x\":3000}", "{\"shape\":\"circle\",\"radius_x\":3000,\"radius_z\":3000}"})
+	void incompleteOrUnknownShapesAreRejected(String text) {
+		assertTrue(parse(text).isError(), text);
+	}
+
+	private static DataResult<IslandShape> parse(String text) {
+		return IslandShape.CODEC.codec().parse(JsonOps.INSTANCE, json(text));
+	}
+
+	private static JsonElement encode(IslandShape shape) {
+		return IslandShape.CODEC.codec().encodeStart(JsonOps.INSTANCE, shape).getOrThrow();
+	}
+
+	private static JsonElement json(String text) {
+		return JsonParser.parseString(text);
+	}
+}

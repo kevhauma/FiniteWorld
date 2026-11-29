@@ -1,7 +1,7 @@
 package io.github.kevhauma.finiteworld.anchor;
 
-import io.github.kevhauma.finiteworld.FiniteRadius;
 import io.github.kevhauma.finiteworld.FiniteWorld;
+import io.github.kevhauma.finiteworld.IslandShape;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
 
 import java.util.ArrayList;
@@ -47,9 +47,12 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
  * The checklist is the {@code biomes} parameter list (vanilla's {@code minecraft:overworld}) minus the
  * {@code exclude} biomes ({@code #minecraft:is_ocean}); the codec resolves both from the registries at
  * datapack load, so nothing is hardcoded.
+ * <p>
+ * The island's outline is inline ({@link IslandShape}); until ANC-4 the planner works in the shape's largest circle
+ * around the origin ({@link IslandShape#minSize()}), which is the shape itself for a circle.
  */
 public record AnchorPlanFunction(
-	float radius, float band, Holder<MultiNoiseBiomeSourceParameterList> biomes, HolderSet<Biome> exclude,
+	IslandShape shape, float band, Holder<MultiNoiseBiomeSourceParameterList> biomes, HolderSet<Biome> exclude,
 		DensityFunction temperature, DensityFunction vegetation, DensityFunction continents, DensityFunction erosion, DensityFunction ridges
 ) implements DensityFunction {
 	// Coarse grid step in blocks; the planner refines near the chosen spots.
@@ -63,7 +66,7 @@ public record AnchorPlanFunction(
 	private static final Cache<CompileContext, AnchorPlan> PLANS = CacheBuilder.newBuilder().weakKeys().recordStats().build();
 
 	public static final MapCodec<AnchorPlanFunction> CODEC = RecordCodecBuilder.<AnchorPlanFunction>mapCodec(i -> i.group(
-			FiniteRadius.CODEC.fieldOf("radius").forGetter(AnchorPlanFunction::radius),
+			IslandShape.CODEC.forGetter(AnchorPlanFunction::shape),
 			ExtraCodecs.POSITIVE_FLOAT.fieldOf("band").forGetter(AnchorPlanFunction::band),
 			MultiNoiseBiomeSourceParameterList.CODEC.fieldOf("biomes").forGetter(AnchorPlanFunction::biomes),
 			RegistryCodecs.holderSet(Registries.BIOME).fieldOf("exclude").forGetter(AnchorPlanFunction::exclude),
@@ -76,10 +79,10 @@ public record AnchorPlanFunction(
 		.apply(i, AnchorPlanFunction::new))
 		.validate(AnchorPlanFunction::validate);
 
-	/** Rejects a band that leaves no room for one anchor disc inside the radius. */
+	/** Rejects a band that leaves no room for one anchor disc inside the shape's smallest size. */
 	static DataResult<AnchorPlanFunction> validate(AnchorPlanFunction plan) {
-		return plan.band > plan.radius - AnchorPlanner.ANCHOR_RADIUS
-			? DataResult.error(() -> "band (" + plan.band + ") must leave room for an anchor (" + AnchorPlanner.ANCHOR_RADIUS + ") inside radius (" + plan.radius + ")")
+		return plan.band > plan.shape.minSize() - AnchorPlanner.ANCHOR_RADIUS
+			? DataResult.error(() -> "band (" + plan.band + ") must leave room for an anchor (" + AnchorPlanner.ANCHOR_RADIUS + ") inside the smallest size (" + plan.shape.minSize() + ")")
 			: DataResult.success(plan);
 	}
 
@@ -127,10 +130,10 @@ public record AnchorPlanFunction(
 		FiniteWorld.LOGGER.debug("Checklist from {} minus {}: {} biomes, {} boxes: {}",
 			this.biomes.getRegisteredName(), this.exclude.unwrapKey().map(tag -> "#" + tag.location()).orElse("a biome list"),
 			checklist.size(), checklist.stream().mapToInt(biome -> biome.boxes().size()).sum(), checklist.stream().map(AnchorPlanner.Biome::id).toList());
-		AnchorPlan plan = AnchorPlanner.plan(climate, checklist, this.radius, this.band, STEP);
+		AnchorPlan plan = AnchorPlanner.plan(climate, checklist, this.shape.minSize(), this.band, STEP);
 		// The hash is stable across runs (records of ints, floats and strings), so restarts and servers can be compared from the log.
-		FiniteWorld.LOGGER.info("Planned {} anchors for radius {} band {}: {} grid points (step {}) in {} ms, plan hash {}",
-			plan.anchors().size(), (int) this.radius, (int) this.band, plan.gridPoints(), STEP, (System.nanoTime() - start) / 1_000_000, plan.hashCode());
+		FiniteWorld.LOGGER.info("Planned {} anchors for {} band {}: {} grid points (step {}) in {} ms, plan hash {}",
+			plan.anchors().size(), this.shape, (int) this.band, plan.gridPoints(), STEP, (System.nanoTime() - start) / 1_000_000, plan.hashCode());
 		return plan;
 	}
 
@@ -170,7 +173,7 @@ public record AnchorPlanFunction(
 		DensityFunction r = rule.rewrite(this.ridges);
 		return t == this.temperature && v == this.vegetation && c == this.continents && e == this.erosion && r == this.ridges
 			? this
-			: new AnchorPlanFunction(this.radius, this.band, this.biomes, this.exclude, t, v, c, e, r);
+			: new AnchorPlanFunction(this.shape, this.band, this.biomes, this.exclude, t, v, c, e, r);
 	}
 
 	@Override

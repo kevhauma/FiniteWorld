@@ -1,6 +1,6 @@
 package io.github.kevhauma.finiteworld.edge;
 
-import io.github.kevhauma.finiteworld.FiniteRadius;
+import io.github.kevhauma.finiteworld.IslandShape;
 
 import java.util.Optional;
 
@@ -21,18 +21,19 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.densityfunction.ScopedDensityBuffer;
 
 /**
- * {@code finiteworld:edge}: pushes {@code input} (continentalness) into the ocean range near and past {@code radius}.
+ * {@code finiteworld:edge}: pushes {@code input} (continentalness) into the ocean range near and past the island's outline
+ * ({@link IslandShape}, inline: {@code radius}, or {@code shape} with its sizes).
  * The fade band is {@code band} wide on flat terrain and {@code narrow_band} under peaks (from {@code erosion} and
  * {@code ridges}), and moves inward by up to {@code outline_depth} where the {@code outline} noise is high.
- * The extra fields are optional, so a node without them is the fixed circle of EDGE-1.
+ * The extra fields are optional, so a node with only {@code input}, {@code radius} and {@code band} is the fixed circle of EDGE-1.
  */
 public record EdgeDensityFunction(
-	DensityFunction input, float radius, float band, float narrowBand, DensityFunction outline, float outlineDepth, DensityFunction erosion, DensityFunction ridges
+	DensityFunction input, IslandShape shape, float band, float narrowBand, DensityFunction outline, float outlineDepth, DensityFunction erosion, DensityFunction ridges
 ) implements DensityFunction {
 	public static final MapCodec<EdgeDensityFunction> CODEC = RecordCodecBuilder.<EdgeDensityFunction>mapCodec(
 			i -> i.group(
 					DensityFunction.CODEC.fieldOf("input").forGetter(EdgeDensityFunction::input),
-					FiniteRadius.CODEC.fieldOf("radius").forGetter(EdgeDensityFunction::radius),
+					IslandShape.CODEC.forGetter(EdgeDensityFunction::shape),
 					ExtraCodecs.POSITIVE_FLOAT.fieldOf("band").forGetter(EdgeDensityFunction::band),
 					ExtraCodecs.POSITIVE_FLOAT.optionalFieldOf("narrow_band").forGetter(e -> e.narrowBand == e.band ? Optional.empty() : Optional.of(e.narrowBand)),
 					DensityFunction.CODEC.optionalFieldOf("outline", DensityFunctions.zero()).forGetter(EdgeDensityFunction::outline),
@@ -40,23 +41,23 @@ public record EdgeDensityFunction(
 					DensityFunction.CODEC.optionalFieldOf("erosion", DensityFunctions.zero()).forGetter(EdgeDensityFunction::erosion),
 					DensityFunction.CODEC.optionalFieldOf("ridges", DensityFunctions.zero()).forGetter(EdgeDensityFunction::ridges)
 				)
-				.apply(i, (input, radius, band, narrow, outline, depth, erosion, ridges) ->
-					new EdgeDensityFunction(input, radius, band, narrow.orElse(band), outline, depth, erosion, ridges))
+				.apply(i, (input, shape, band, narrow, outline, depth, erosion, ridges) ->
+					new EdgeDensityFunction(input, shape, band, narrow.orElse(band), outline, depth, erosion, ridges))
 		)
 		.validate(edge -> edge.narrowBand > edge.band
 			? DataResult.error(() -> "narrow_band (" + edge.narrowBand + ") must not exceed band (" + edge.band + ")")
-			: edge.band + edge.outlineDepth > edge.radius
-			? DataResult.error(() -> "band plus outline_depth (" + (edge.band + edge.outlineDepth) + ") must not exceed radius (" + edge.radius + ")")
+			: edge.band + edge.outlineDepth > edge.shape.minSize()
+			? DataResult.error(() -> "band plus outline_depth (" + (edge.band + edge.outlineDepth) + ") must not exceed the smallest size (" + edge.shape.minSize() + ")")
 			: DataResult.success(edge));
 
-	public EdgeDensityFunction withRadius(float radius) {
-		return new EdgeDensityFunction(this.input, radius, this.band, this.narrowBand, this.outline, this.outlineDepth, this.erosion, this.ridges);
+	public EdgeDensityFunction withShape(IslandShape shape) {
+		return new EdgeDensityFunction(this.input, shape, this.band, this.narrowBand, this.outline, this.outlineDepth, this.erosion, this.ridges);
 	}
 
 	@Override
 	public DensitySampler compileSampler(final DensityFunction.CompileContext context) {
 		return new Sampler(this.input.compileSampler(context), this.outline.compileSampler(context), this.erosion.compileSampler(context),
-			this.ridges.compileSampler(context), this.radius, this.band, this.narrowBand, this.outlineDepth);
+			this.ridges.compileSampler(context), this.shape, this.band, this.narrowBand, this.outlineDepth);
 	}
 
 	@Override
@@ -67,7 +68,7 @@ public record EdgeDensityFunction(
 		DensityFunction ridges = rule.rewrite(this.ridges);
 		return input == this.input && outline == this.outline && erosion == this.erosion && ridges == this.ridges
 			? this
-			: new EdgeDensityFunction(input, this.radius, this.band, this.narrowBand, outline, this.outlineDepth, erosion, ridges);
+			: new EdgeDensityFunction(input, this.shape, this.band, this.narrowBand, outline, this.outlineDepth, erosion, ridges);
 	}
 
 	@Override
@@ -87,15 +88,16 @@ public record EdgeDensityFunction(
 	}
 
 	private record Sampler(
-		DensitySampler input, DensitySampler outline, DensitySampler erosion, DensitySampler ridges, float radius, float band, float narrowBand, float outlineDepth
+		DensitySampler input, DensitySampler outline, DensitySampler erosion, DensitySampler ridges, IslandShape shape, float band, float narrowBand, float outlineDepth
 	) implements DensitySampler {
 		@Override
 		public void sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume) {
 			this.input.sampleVolume(context, outputBuffer, volume);
 			// Most volumes lie wholly inside the innermost band edge, where nothing changes; skip the extra noises there.
+			// The column farthest from both axes is the volume's least inland one (see IslandShape).
 			double farX = Math.max(Math.abs(volume.blockX(0)), Math.abs(volume.blockX(volume.sizeX() - 1)));
 			double farZ = Math.max(Math.abs(volume.blockZ(0)), Math.abs(volume.blockZ(volume.sizeZ() - 1)));
-			if (Math.sqrt(farX * farX + farZ * farZ) + this.outlineDepth <= this.radius - this.band) {
+			if (this.shape.inland(farX, farZ) >= this.band + this.outlineDepth) {
 				return;
 			}
 
@@ -112,10 +114,10 @@ public record EdgeDensityFunction(
 
 					for (int x = 0; x < volume.sizeX(); x++) {
 						double blockX = volume.blockX(x);
-						double distance = Math.sqrt(blockX * blockX + blockZ * blockZ);
+						double inland = this.shape.inland(blockX, blockZ);
 
 						for (int y = 0; y < volume.sizeY(); y++, index++) {
-							outputBuffer.set(index, this.apply(outputBuffer.get(index), distance, outline.get(index), erosion.get(index), ridges.get(index)));
+							outputBuffer.set(index, this.apply(outputBuffer.get(index), inland, outline.get(index), erosion.get(index), ridges.get(index)));
 						}
 					}
 				}
@@ -124,18 +126,18 @@ public record EdgeDensityFunction(
 
 		@Override
 		public float sampleValue(final SamplerContext context, final int blockX, final int blockY, final int blockZ) {
-			double distance = Math.sqrt((double) blockX * blockX + (double) blockZ * blockZ);
+			double inland = this.shape.inland(blockX, blockZ);
 			float value = this.input.sampleValue(context, blockX, blockY, blockZ);
-			if (distance + this.outlineDepth <= this.radius - this.band) {
+			if (inland >= this.band + this.outlineDepth) {
 				return value;
 			}
-			return this.apply(value, distance, this.outline.sampleValue(context, blockX, blockY, blockZ),
+			return this.apply(value, inland, this.outline.sampleValue(context, blockX, blockY, blockZ),
 				this.erosion.sampleValue(context, blockX, blockY, blockZ), this.ridges.sampleValue(context, blockX, blockY, blockZ));
 		}
 
-		private float apply(float continentalness, double distance, float outline, float erosion, float ridges) {
+		private float apply(float continentalness, double inland, float outline, float erosion, float ridges) {
 			float band = EdgeFalloff.band(EdgeFalloff.ruggedness(erosion, ridges), this.band, this.narrowBand);
-			return EdgeFalloff.apply(continentalness, distance + EdgeFalloff.inset(outline, this.outlineDepth), this.radius, band);
+			return EdgeFalloff.apply(continentalness, inland - EdgeFalloff.inset(outline, this.outlineDepth), band);
 		}
 	}
 }

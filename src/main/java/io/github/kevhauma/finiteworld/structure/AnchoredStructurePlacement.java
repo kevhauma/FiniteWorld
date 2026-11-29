@@ -2,6 +2,7 @@ package io.github.kevhauma.finiteworld.structure;
 
 import io.github.kevhauma.finiteworld.FiniteRadius;
 import io.github.kevhauma.finiteworld.FiniteWorld;
+import io.github.kevhauma.finiteworld.IslandShape;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
 import io.github.kevhauma.finiteworld.mixin.SpreadingPlacementAccessor;
@@ -89,7 +90,8 @@ public class AnchoredStructurePlacement extends ConcentricRingsStructurePlacemen
 		}
 		NoiseGeneratorSettings settings = generator.generatorSettings().value();
 		Optional<AnchorPlan> plan = AnchorPlanFunction.planOf(state.randomState(), settings);
-		Optional<Float> radius = FiniteRadius.of(settings);
+		// The shape's largest circle around the origin until STR-3 (the shape itself for a circle).
+		Optional<Float> radius = FiniteRadius.of(settings).map(IslandShape::minSize);
 		if (plan.isEmpty() || radius.isEmpty()) {
 			return List.of();
 		}

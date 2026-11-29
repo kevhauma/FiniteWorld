@@ -2,6 +2,7 @@ package io.github.kevhauma.finiteworld.client;
 
 import io.github.kevhauma.finiteworld.FiniteRadius;
 import io.github.kevhauma.finiteworld.FiniteWorld;
+import io.github.kevhauma.finiteworld.IslandShape;
 
 import java.util.Optional;
 import java.util.function.IntConsumer;
@@ -22,10 +23,11 @@ import net.minecraft.world.level.levelgen.presets.WorldPreset;
 /** The Finite preset's Customize screen: one radius field, Done only for a whole number in [MIN, MAX]. */
 public class FiniteRadiusScreen extends Screen {
 	public static final Optional<ResourceKey<WorldPreset>> PRESET = Optional.of(ResourceKey.create(Registries.WORLD_PRESET, FiniteWorld.id("finite")));
-	// A datapack can replace the preset's overworld with one that has no radius; Customize then stays on the Create World screen.
+	// A datapack can replace the preset's overworld with one that has no shape; Customize then stays on the Create World screen.
+	// Round only until UI-2: any shape opens on its smallest size.
 	public static final PresetEditor EDITOR = (parent, settings) -> FiniteRadius.of(settings.selectedDimensions())
-		.<Screen>map(radius -> new FiniteRadiusScreen(parent, radius.intValue(),
-			chosen -> parent.getUiState().updateDimensions((registries, dimensions) -> FiniteRadius.withRadius(dimensions, registries, chosen))))
+		.<Screen>map(shape -> new FiniteRadiusScreen(parent, (int) shape.minSize(), chosen -> parent.getUiState()
+			.updateDimensions((registries, dimensions) -> FiniteRadius.withShape(dimensions, registries, new IslandShape.Circle(chosen)))))
 		.orElse(parent);
 
 	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);

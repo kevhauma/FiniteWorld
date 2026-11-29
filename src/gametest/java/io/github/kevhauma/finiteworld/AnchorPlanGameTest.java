@@ -42,7 +42,8 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
 public class AnchorPlanGameTest {
 	private static final ResourceKey<DensityFunction> PLAN = ResourceKey.create(Registries.DENSITY_FUNCTION, FiniteWorld.id("overworld/anchor_plan"));
 	private static final long SEED = 12345L;
-	private static final List<Float> TEST_SERVER_RADII = List.of(3000.0F, 5000.0F);
+	private static final List<IslandShape> TEST_SERVER_SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(5000.0F),
+		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
 
 	@GameTest
 	public void planOncePerWorldNeverForDefault(GameTestHelper helper) {
@@ -76,10 +77,11 @@ public class AnchorPlanGameTest {
 
 		FiniteWorld.LOGGER.info("[ANC-2] seed {}: plan hash {}, anchors {}", SEED, plan.hashCode(), plan.anchors());
 		// The test server's worlds (docs/TEST-SERVER-PLAN.md); tools/test-server/markers.py reads these lines.
-		TEST_SERVER_RADII.forEach(radius -> {
-			NoiseGeneratorSettings settings = FiniteRadius.withRadius(finite, radius);
-			AnchorPlan atRadius = GuaranteeGameTest.planOf(RandomState.create(noises, SEED, settings), settings);
-			FiniteWorld.LOGGER.info("[SRV] seed {} radius {}: plan hash {}, anchors {}", SEED, radius.intValue(), atRadius.hashCode(), atRadius.anchors());
+		TEST_SERVER_SHAPES.forEach(shape -> {
+			NoiseGeneratorSettings settings = FiniteRadius.withShape(finite, shape);
+			AnchorPlan inShape = GuaranteeGameTest.planOf(RandomState.create(noises, SEED, settings), settings);
+			// "radius 3000" or "rectangle 3000x20000" (IslandShape.toString), as markers.py looks it up.
+			FiniteWorld.LOGGER.info("[SRV] seed {} {}: plan hash {}, anchors {}", SEED, shape, inShape.hashCode(), inShape.anchors());
 		});
 		helper.succeed();
 	}
@@ -91,7 +93,7 @@ public class AnchorPlanGameTest {
 		NoiseGeneratorSettings finite = ((NoiseBasedChunkGenerator) GuaranteeGameTest.finiteOverworld(registries).generator()).generatorSettings().value();
 		AnchorPlanFunction p = (AnchorPlanFunction) registries.lookupOrThrow(Registries.DENSITY_FUNCTION).getValueOrThrow(PLAN);
 		// Radius minus band below one anchor radius: the codec rejects this, so build it in code.
-		AnchorPlanFunction noRoom = new AnchorPlanFunction(3000.0F, 2900.0F,
+		AnchorPlanFunction noRoom = new AnchorPlanFunction(new IslandShape.Circle(3000.0F), 2900.0F,
 			p.biomes(), p.exclude(), p.temperature(), p.vegetation(), p.continents(), p.erosion(), p.ridges());
 		RandomState random = RandomState.create(registries.lookupOrThrow(Registries.NOISE), SEED, finite);
 		long before = AnchorPlanFunction.plansComputed();
@@ -115,7 +117,7 @@ public class AnchorPlanGameTest {
 		DynamicOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
 		Codec<AnchorPlanFunction> codec = AnchorPlanFunction.CODEC.codec();
 		List<String> rejected = IntStream.iterate(FiniteRadius.MIN, r -> r <= FiniteRadius.MAX, r -> r + 1000)
-			.mapToObj(radius -> new AnchorPlanFunction(radius, p.band(),
+			.mapToObj(radius -> new AnchorPlanFunction(new IslandShape.Circle(radius), p.band(),
 				p.biomes(), p.exclude(), p.temperature(), p.vegetation(), p.continents(), p.erosion(), p.ridges()))
 			.map(plan -> codec.encodeStart(ops, plan).flatMap(json -> codec.parse(ops, json)))
 			.filter(DataResult::isError)
@@ -123,8 +125,8 @@ public class AnchorPlanGameTest {
 			.toList();
 		helper.assertTrue(rejected.isEmpty(), Component.literal("Band " + p.band() + " rejected: " + rejected));
 		JsonObject noRoom = codec.encodeStart(ops, p).getOrThrow().getAsJsonObject();
-		noRoom.addProperty("band", p.radius() - 191.0F);
-		helper.assertTrue(codec.parse(ops, noRoom).isError(), Component.literal("Band " + (p.radius() - 191.0F) + " at radius " + p.radius() + " decoded"));
+		noRoom.addProperty("band", p.shape().minSize() - 191.0F);
+		helper.assertTrue(codec.parse(ops, noRoom).isError(), Component.literal("Band " + (p.shape().minSize() - 191.0F) + " in " + p.shape() + " decoded"));
 		helper.succeed();
 	}
 

@@ -2,6 +2,8 @@ package io.github.kevhauma.finiteworld.anchor;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.kevhauma.finiteworld.IslandShape;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -22,10 +24,13 @@ class AnchorPlanFunctionTest {
 		assertTrue(AnchorPlanFunction.validate(plan(3000.0F, 3000.0F - AnchorPlanner.ANCHOR_RADIUS)).isSuccess());
 		assertTrue(AnchorPlanFunction.validate(plan(3000.0F, 3000.0F - AnchorPlanner.ANCHOR_RADIUS + 1)).isError());
 		assertTrue(AnchorPlanFunction.validate(plan(3000.0F, 5000.0F)).isError());
+		// A rectangle's room is its shorter size.
+		assertTrue(AnchorPlanFunction.validate(new AnchorPlanFunction(new IslandShape.Rectangle(20000.0F, 3000.0F), 3000.0F - AnchorPlanner.ANCHOR_RADIUS + 1,
+			null, null, null, null, null, null, null)).isError());
 	}
 
 	// The checks read radius and band only; decoding with the real biome list is covered by AnchorPlanGameTest.
 	private static AnchorPlanFunction plan(float radius, float band) {
-		return new AnchorPlanFunction(radius, band, null, null, null, null, null, null, null);
+		return new AnchorPlanFunction(new IslandShape.Circle(radius), band, null, null, null, null, null, null, null);
 	}
 }
