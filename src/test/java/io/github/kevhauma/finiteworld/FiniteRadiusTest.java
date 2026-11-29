@@ -32,6 +32,7 @@ class FiniteRadiusTest {
 		assertEquals(new IslandShape.Rectangle(4000.0F, 4000.0F), shape("{\"shape\":\"square\",\"radius\":4000}"));
 		assertEquals(new IslandShape.Rectangle(3000.0F, 5000.0F), shape("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}"));
 		assertEquals(new IslandShape.Rectangle(3000.0F, 20000.0F), shape("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":20000}"));
+		assertEquals(new IslandShape.Triangle(3000.0F), shape("{\"shape\":\"triangle\",\"radius\":3000}"));
 	}
 
 	@ParameterizedTest
@@ -39,6 +40,7 @@ class FiniteRadiusTest {
 		"{\"radius\":2999}",
 		"{\"radius\":20001}",
 		"{\"shape\":\"square\",\"radius\":2999}",
+		"{\"shape\":\"triangle\",\"radius\":20001}",
 		"{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":20001}",
 		"{\"shape\":\"rectangle\",\"radius_x\":2999,\"radius_z\":5000}"
 	})
@@ -51,6 +53,7 @@ class FiniteRadiusTest {
 		"{\"shape\":\"rectangle\",\"radius_x\":3000}",
 		"{\"shape\":\"rectangle\",\"radius\":3000}",
 		"{\"shape\":\"square\",\"radius_x\":3000}",
+		"{\"shape\":\"triangle\",\"radius_x\":3000}",
 		"{\"radius_x\":3000,\"radius_z\":5000}",
 		"{\"shape\":\"circle\"}"
 	})
@@ -72,7 +75,7 @@ class FiniteRadiusTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"{\"shape\":\"triangle\",\"radius\":4000}", "{\"shape\":\"Square\",\"radius\":4000}", "{\"shape\":{},\"radius\":4000}"})
+	@ValueSource(strings = {"{\"shape\":\"hexagon\",\"radius\":4000}", "{\"shape\":\"Square\",\"radius\":4000}", "{\"shape\":{},\"radius\":4000}"})
 	void rejectsAnUnknownShape(String json) {
 		assertTrue(parse(json).isError(), json);
 	}
@@ -82,8 +85,8 @@ class FiniteRadiusTest {
 		assertEquals("radius_z 20001 is not a whole number from 3000 to 20000",
 			parse("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":20001}").error().orElseThrow().message());
 		assertEquals("radius_z is missing", parse("{\"shape\":\"rectangle\",\"radius_x\":3000}").error().orElseThrow().message());
-		assertEquals("unknown shape triangle, expected circle, square or rectangle",
-			parse("{\"shape\":\"triangle\",\"radius\":4000}").error().orElseThrow().message());
+		assertEquals("unknown shape hexagon, expected circle, square, rectangle or triangle",
+			parse("{\"shape\":\"hexagon\",\"radius\":4000}").error().orElseThrow().message());
 	}
 
 	private static DataResult<IslandShape> parse(String json) {

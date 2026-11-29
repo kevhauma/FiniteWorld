@@ -17,7 +17,7 @@ import net.minecraft.util.StringRepresentable;
  * <p>
  * Saved inline in {@code finiteworld:edge}, {@code edge_cap} and {@code anchor_plan}: {@code {"radius":4000}} for a
  * circle (a node without {@code shape} is one, so radius-only nodes read as before), and
- * {@code {"shape":"rectangle","radius_x":3000,"radius_z":5000}} for a rectangle.
+ * {@code {"shape":"rectangle","radius_x":3000,"radius_z":5000}} for a rectangle, {@code {"shape":"triangle","radius":3000}} for a triangle.
  */
 public sealed interface IslandShape {
 	/** Each size number is in [MIN, MAX], so every shape holds the radius-3,000 circle and its guarantees. */
@@ -103,6 +103,52 @@ public sealed interface IslandShape {
 		}
 	}
 
+	/**
+	 * An equilateral triangle pointing north, {@code radius} from the centre to each side (its inscribed circle), corners rounded
+	 * like the rectangle's. Centred on its centroid, so it reaches farther north (the apex) than south (the base).
+	 */
+	record Triangle(float radius) implements IslandShape {
+		private static final double K = Math.sqrt(3.0);
+
+		/** The sharp triangle {@link Rectangle#CORNER} smaller, grown back by that much: minus a rounded triangle's signed distance. */
+		@Override
+		public double inland(double x, double z) {
+			double half = (this.radius - Rectangle.CORNER) * K; // half the sharp triangle's side
+			double px = Math.abs(x) - half;
+			double pz = half / K - z; // up is north; 0 on the base's line
+			if (px + K * pz > 0.0) { // nearer the slanted side than the base: rotate it onto the base
+				double rx = (px - K * pz) / 2.0;
+				pz = (-K * px - pz) / 2.0;
+				px = rx;
+			}
+			px -= Math.clamp(px, -2.0 * half, 0.0);
+			return Rectangle.CORNER + Math.hypot(px, pz) * Math.signum(pz);
+		}
+
+		/** Half the base, plus the rounded corner. */
+		@Override
+		public float halfX() {
+			return (float) ((this.radius - Rectangle.CORNER) * K + Rectangle.CORNER);
+		}
+
+		/** Centre to the apex, plus the rounded corner; the base is only {@code radius} south. */
+		@Override
+		public float halfZ() {
+			return 2.0F * (this.radius - Rectangle.CORNER) + Rectangle.CORNER;
+		}
+
+		@Override
+		public float minSize() {
+			return this.radius;
+		}
+
+		/** "triangle 3000". */
+		@Override
+		public String toString() {
+			return "triangle " + (int) this.radius;
+		}
+	}
+
 	private static MapCodec<Optional<Float>> size(String name) {
 		return Codec.FLOAT.validate(size -> size >= FiniteRadius.MIN && size <= FiniteRadius.MAX
 				? DataResult.success(size)
@@ -111,7 +157,7 @@ public sealed interface IslandShape {
 	}
 
 	enum Kind implements StringRepresentable {
-		CIRCLE("circle"), RECTANGLE("rectangle");
+		CIRCLE("circle"), RECTANGLE("rectangle"), TRIANGLE("triangle");
 
 		static final Codec<Kind> CODEC = StringRepresentable.fromEnum(Kind::values);
 		private final String name;
@@ -132,6 +178,7 @@ public sealed interface IslandShape {
 			return switch (shape) {
 				case Circle c -> new Fields(Kind.CIRCLE, Optional.of(c.radius()), Optional.empty(), Optional.empty());
 				case Rectangle r -> new Fields(Kind.RECTANGLE, Optional.empty(), Optional.of(r.radiusX()), Optional.of(r.radiusZ()));
+				case Triangle t -> new Fields(Kind.TRIANGLE, Optional.of(t.radius()), Optional.empty(), Optional.empty());
 			};
 		}
 
@@ -142,6 +189,8 @@ public sealed interface IslandShape {
 				case RECTANGLE -> this.radiusX.isPresent() && this.radiusZ.isPresent()
 					? DataResult.success(new Rectangle(this.radiusX.get(), this.radiusZ.get()))
 					: DataResult.error(() -> "rectangle needs radius_x and radius_z");
+				case TRIANGLE -> this.radius.<DataResult<IslandShape>>map(r -> DataResult.success(new Triangle(r)))
+					.orElseGet(() -> DataResult.error(() -> "triangle needs radius"));
 			};
 		}
 	}

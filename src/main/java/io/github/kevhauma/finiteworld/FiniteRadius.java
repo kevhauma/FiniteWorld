@@ -89,7 +89,8 @@ public final class FiniteRadius {
 
 	/**
 	 * A shape from {@code generator-settings}: {@code {"radius":5000}} (round), {@code {"shape":"square","radius":4000}} (saved as a
-	 * rectangle with equal sizes) or {@code {"shape":"rectangle","radius_x":3000,"radius_z":5000}}; {@code "circle"} names the round one.
+	 * rectangle with equal sizes), {@code {"shape":"rectangle","radius_x":3000,"radius_z":5000}} or {@code {"shape":"triangle","radius":3000}};
+	 * {@code "circle"} names the round one.
 	 * Every size is a whole number in [MIN, MAX], as {@link #parse} reads it.
 	 */
 	public static DataResult<IslandShape> parseShape(JsonObject config) {
@@ -99,7 +100,8 @@ public final class FiniteRadius {
 			case "circle" -> size(config, "radius").map(IslandShape.Circle::new);
 			case "square" -> size(config, "radius").map(radius -> new IslandShape.Rectangle(radius, radius));
 			case "rectangle" -> size(config, "radius_x").apply2(IslandShape.Rectangle::new, size(config, "radius_z"));
-			default -> DataResult.error(() -> "unknown shape " + shape + ", expected circle, square or rectangle");
+			case "triangle" -> size(config, "radius").map(IslandShape.Triangle::new);
+			default -> DataResult.error(() -> "unknown shape " + shape + ", expected circle, square, rectangle or triangle");
 		};
 	}
 

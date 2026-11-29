@@ -96,9 +96,10 @@ public class RadiusGameTest {
 			"{\"radius\":5000}", new IslandShape.Circle(5000.0F),
 			"{\"shape\":\"square\",\"radius\":4000}", new IslandShape.Rectangle(4000.0F, 4000.0F),
 			"{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}", new IslandShape.Rectangle(3000.0F, 5000.0F),
+			"{\"shape\":\"triangle\",\"radius\":3000}", new IslandShape.Triangle(3000.0F),
 			"{\"radius\":2999}", kept,
 			"{\"shape\":\"rectangle\",\"radius_x\":3000}", kept,
-			"{\"shape\":\"triangle\",\"radius\":4000}", kept,
+			"{\"shape\":\"hexagon\",\"radius\":4000}", kept,
 			"{\"radius\":\"abc\"}", kept,
 			"{}", kept);
 		List<String> wrong = expected.entrySet().stream()

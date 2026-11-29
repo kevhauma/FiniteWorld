@@ -38,7 +38,7 @@ public class FiniteRadiusScreen extends Screen {
 	private final Screen parent;
 	private final Consumer<IslandShape> apply;
 	private Choice choice;
-	// The radius, the square's size, or the rectangle's east–west size; then its north–south size.
+	// The radius (round or triangle), the square's size, or the rectangle's east–west size; then its north–south size.
 	private String first;
 	private String second;
 
@@ -49,8 +49,10 @@ public class FiniteRadiusScreen extends Screen {
 		this.choice = switch (shape) {
 			case IslandShape.Circle c -> Choice.ROUND;
 			case IslandShape.Rectangle r -> r.radiusX() == r.radiusZ() ? Choice.SQUARE : Choice.RECTANGLE;
+			case IslandShape.Triangle t -> Choice.TRIANGLE;
 		};
-		this.first = Integer.toString((int) shape.halfX());
+		// A triangle's bounding box is wider than its radius.
+		this.first = Integer.toString((int) (shape instanceof IslandShape.Triangle t ? t.radius() : shape.halfX()));
 		this.second = Integer.toString((int) shape.halfZ());
 	}
 
@@ -105,6 +107,7 @@ public class FiniteRadiusScreen extends Screen {
 		return switch (this.choice) {
 			case ROUND -> first.map(IslandShape.Circle::new);
 			case SQUARE -> first.map(size -> new IslandShape.Rectangle(size, size));
+			case TRIANGLE -> first.map(IslandShape.Triangle::new);
 			case RECTANGLE -> first.flatMap(x -> FiniteRadius.parse(this.second).stream().<IslandShape>mapToObj(z -> new IslandShape.Rectangle(x, z)).findFirst());
 		};
 	}
@@ -122,7 +125,8 @@ public class FiniteRadiusScreen extends Screen {
 	private enum Choice {
 		ROUND("round", "createWorld.customize.finiteworld.radius"),
 		SQUARE("square", "createWorld.customize.finiteworld.size"),
-		RECTANGLE("rectangle", "createWorld.customize.finiteworld.east_west");
+		RECTANGLE("rectangle", "createWorld.customize.finiteworld.east_west"),
+		TRIANGLE("triangle", "createWorld.customize.finiteworld.radius");
 
 		private final Component label;
 		private final String firstLabel;

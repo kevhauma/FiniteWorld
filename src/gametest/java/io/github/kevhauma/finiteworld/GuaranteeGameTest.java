@@ -71,7 +71,7 @@ public class GuaranteeGameTest {
 	private static final ResourceKey<WorldPreset> FINITE = ResourceKey.create(Registries.WORLD_PRESET, FiniteWorld.id("finite"));
 	private static final List<Long> SEEDS = LongStream.rangeClosed(1, 20).boxed().toList();
 	private static final List<IslandShape> SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(4000.0F), new IslandShape.Circle(5000.0F),
-		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
+		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F), new IslandShape.Triangle(3000.0F));
 	// Ocean floor is sampled on this grid from the outline out to EDGE_DEPTH past it.
 	private static final int EDGE_STEP = 64;
 	private static final int EDGE_DEPTH = 1024;
@@ -86,7 +86,7 @@ public class GuaranteeGameTest {
 	private static final List<Point> SPAWN_SPIRAL = spawnSpiral();
 	private static final List<Long> STRUCTURE_SEEDS = LongStream.rangeClosed(1, 50).boxed().toList();
 	private static final List<IslandShape> STRUCTURE_SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(4000.0F),
-		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
+		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F), new IslandShape.Triangle(3000.0F));
 	// The design doc's structure checklist.
 	private static final List<ResourceKey<Structure>> REQUIRED_STRUCTURES = List.of(
 		BuiltinStructures.VILLAGE_PLAINS, BuiltinStructures.VILLAGE_DESERT, BuiltinStructures.VILLAGE_SAVANNA, BuiltinStructures.VILLAGE_SNOWY,
@@ -319,6 +319,7 @@ public class GuaranteeGameTest {
 		return switch (shape) {
 			case IslandShape.Circle c -> new IslandShape.Circle(c.radius() + margin);
 			case IslandShape.Rectangle r -> new IslandShape.Rectangle(r.radiusX() + margin, r.radiusZ() + margin);
+			case IslandShape.Triangle t -> new IslandShape.Triangle(t.radius() + margin);
 		};
 	}
 

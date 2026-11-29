@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.kevhauma.finiteworld.IslandShape.Circle;
 import io.github.kevhauma.finiteworld.IslandShape.Rectangle;
+import io.github.kevhauma.finiteworld.IslandShape.Triangle;
 
 import java.util.Random;
 
@@ -19,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class IslandShapeTest {
 	private static final Rectangle RECTANGLE = new Rectangle(3000.0F, 5000.0F);
+	private static final Triangle TRIANGLE = new Triangle(3000.0F);
 	private static final double EXACT = 1e-9;
 
 	@Test
@@ -76,11 +78,41 @@ class IslandShapeTest {
 		assertTrue(RECTANGLE.inland(20000, 20000) < -20000);
 	}
 
+	@Test
+	void triangleSidesAreRadiusFromTheCentre() {
+		assertEquals(3000.0, TRIANGLE.inland(0, 0), EXACT);
+		assertEquals(3000.0F, TRIANGLE.minSize());
+		// The base faces south (+z); the slanted sides face north-east and north-west, 120° from it.
+		for (double a : new double[] {90, -30, 210}) {
+			double nx = Math.cos(Math.toRadians(a));
+			double nz = Math.sin(Math.toRadians(a));
+			assertEquals(0.0, TRIANGLE.inland(3000 * nx, 3000 * nz), 1e-6, "side at " + a);
+			assertEquals(500.0, TRIANGLE.inland(2500 * nx, 2500 * nz), 1e-6, "side at " + a);
+			assertEquals(-1000.0, TRIANGLE.inland(4000 * nx, 4000 * nz), 1e-6, "side at " + a);
+		}
+		// Along the base, away from its middle.
+		assertEquals(1.0, TRIANGLE.inland(2000, 2999), 1e-6);
+	}
+
+	@Test
+	void triangleCornersAreRoundedAndBoundTheBox() {
+		float corner = Rectangle.CORNER;
+		double inner = 3000 - corner; // the sharp triangle's inscribed radius
+		// The apex points north, twice as far from the centre as the base; its arc's tip is the box's north edge.
+		assertEquals(corner, TRIANGLE.inland(0, -2 * inner), 1e-6);
+		assertEquals(2 * inner + corner, TRIANGLE.halfZ(), 1e-3);
+		assertEquals(0.0, TRIANGLE.inland(0, -TRIANGLE.halfZ()), 1e-3);
+		// A base corner's arc reaches the box's east edge.
+		assertEquals(inner * Math.sqrt(3) + corner, TRIANGLE.halfX(), 1e-3);
+		assertEquals(0.0, TRIANGLE.inland(TRIANGLE.halfX(), inner), 1e-3);
+		assertTrue(TRIANGLE.inland(TRIANGLE.halfX(), -TRIANGLE.halfZ()) < 0);
+	}
+
 	/** EdgeDensityFunction's volume early-out skips a volume by its least inland column, which must lie at a corner. */
 	@Test
 	void leastInlandOfABoxIsAtACorner() {
 		Random random = new Random(1);
-		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, new Rectangle(3000.0F, 20000.0F)}) {
+		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, new Rectangle(3000.0F, 20000.0F), TRIANGLE}) {
 			for (int i = 0; i < 20_000; i++) {
 				double x0 = random.nextDouble(-25000, 25000);
 				double z0 = random.nextDouble(-25000, 25000);
@@ -113,6 +145,12 @@ class IslandShapeTest {
 		assertEquals(json("{\"shape\":\"rectangle\",\"radius_x\":3000.0,\"radius_z\":5000.0}"), encode(RECTANGLE));
 	}
 
+	@Test
+	void triangleRoundTrips() {
+		assertEquals(TRIANGLE, parse("{\"shape\":\"triangle\",\"radius\":3000}").getOrThrow());
+		assertEquals(json("{\"shape\":\"triangle\",\"radius\":3000.0}"), encode(TRIANGLE));
+	}
+
 	@ParameterizedTest
 	@CsvSource({
 		"radius, '{\"radius\":%s}'",
@@ -130,7 +168,7 @@ class IslandShapeTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"{}", "{\"shape\":\"triangle\",\"radius\":4000}", "{\"shape\":\"rectangle\",\"radius\":4000}",
+	@ValueSource(strings = {"{}", "{\"shape\":\"hexagon\",\"radius\":4000}", "{\"shape\":\"rectangle\",\"radius\":4000}", "{\"shape\":\"triangle\",\"radius_x\":3000}",
 		"{\"shape\":\"rectangle\",\"radius_x\":3000}", "{\"shape\":\"circle\",\"radius_x\":3000,\"radius_z\":3000}"})
 	void incompleteOrUnknownShapesAreRejected(String text) {
 		assertTrue(parse(text).isError(), text);

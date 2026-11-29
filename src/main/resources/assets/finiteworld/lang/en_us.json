@@ -5,6 +5,7 @@
   "createWorld.customize.finiteworld.shape.round": "Round",
   "createWorld.customize.finiteworld.shape.square": "Square",
   "createWorld.customize.finiteworld.shape.rectangle": "Rectangle",
+  "createWorld.customize.finiteworld.shape.triangle": "Triangle",
   "createWorld.customize.finiteworld.radius": "Island radius (blocks)",
   "createWorld.customize.finiteworld.size": "Centre to each edge (blocks)",
   "createWorld.customize.finiteworld.east_west": "Centre to east and west edges (blocks)",
