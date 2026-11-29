@@ -43,7 +43,7 @@ public class AnchorPlanGameTest {
 	private static final ResourceKey<DensityFunction> PLAN = ResourceKey.create(Registries.DENSITY_FUNCTION, FiniteWorld.id("overworld/anchor_plan"));
 	private static final long SEED = 12345L;
 	private static final List<IslandShape> TEST_SERVER_SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(5000.0F),
-		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
+		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 6000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
 
 	@GameTest
 	public void planOncePerWorldNeverForDefault(GameTestHelper helper) {
