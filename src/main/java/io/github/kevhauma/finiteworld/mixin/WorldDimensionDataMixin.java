@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 
-/** Dedicated servers have no Create World screen: the island shape comes from {@code generator-settings} in server.properties. */
+/** Dedicated servers have no Create World screen: the island shape and inland oceans come from {@code generator-settings} in server.properties. */
 @Mixin(targets = "net.minecraft.server.dedicated.DedicatedServerProperties$WorldDimensionData")
 abstract class WorldDimensionDataMixin {
 	@Shadow
@@ -21,6 +21,6 @@ abstract class WorldDimensionDataMixin {
 
 	@ModifyReturnValue(method = "create", at = @At("RETURN"))
 	private WorldDimensions finiteworld$shapeFromGeneratorSettings(WorldDimensions dimensions, HolderLookup.Provider registries) {
-		return FiniteRadius.withConfiguredShape(dimensions, registries, this.generatorSettings);
+		return FiniteRadius.withConfiguredInlandOceans(FiniteRadius.withConfiguredShape(dimensions, registries, this.generatorSettings), registries, this.generatorSettings);
 	}
 }

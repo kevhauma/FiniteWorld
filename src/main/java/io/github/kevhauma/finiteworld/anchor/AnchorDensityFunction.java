@@ -1,5 +1,6 @@
 package io.github.kevhauma.finiteworld.anchor;
 
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -16,14 +17,24 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
  * {@code finiteworld:anchor}: one climate {@code parameter} plus the world's anchor offsets for it,
  * {@code input + Σ falloff(distance) × offset}. {@code plan} is the {@code finiteworld:anchor_plan} that
  * all five climate nodes reference; its plan is turned into an {@link AnchorField} at compile time.
+ * The {@code continents} node also takes {@code inland_oceans} ({@link InlandOceans}, {@code normal} when left out), which lifts
+ * the input toward land outside the anchor discs.
  */
-public record AnchorDensityFunction(DensityFunction input, Parameter parameter, DensityFunction plan) implements DensityFunction {
-	public static final MapCodec<AnchorDensityFunction> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+public record AnchorDensityFunction(DensityFunction input, Parameter parameter, DensityFunction plan, InlandOceans inlandOceans) implements DensityFunction {
+	public static final MapCodec<AnchorDensityFunction> CODEC = RecordCodecBuilder.<AnchorDensityFunction>mapCodec(i -> i.group(
 			DensityFunction.CODEC.fieldOf("input").forGetter(AnchorDensityFunction::input),
 			Parameter.CODEC.fieldOf("parameter").forGetter(AnchorDensityFunction::parameter),
-			DensityFunction.CODEC.fieldOf("plan").forGetter(AnchorDensityFunction::plan)
+			DensityFunction.CODEC.fieldOf("plan").forGetter(AnchorDensityFunction::plan),
+			InlandOceans.CODEC.optionalFieldOf("inland_oceans", InlandOceans.NORMAL).forGetter(AnchorDensityFunction::inlandOceans)
 		)
-		.apply(i, AnchorDensityFunction::new));
+		.apply(i, AnchorDensityFunction::new))
+		.validate(anchor -> anchor.inlandOceans != InlandOceans.NORMAL && anchor.parameter != Parameter.CONTINENTS
+			? DataResult.error(() -> "inland_oceans is only for the continents parameter, not " + anchor.parameter.getSerializedName())
+			: DataResult.success(anchor));
+
+	public AnchorDensityFunction withInlandOceans(InlandOceans oceans) {
+		return new AnchorDensityFunction(this.input, this.parameter, this.plan, oceans);
+	}
 
 	@Override
 	public DensitySampler compileSampler(final DensityFunction.CompileContext context) {
@@ -31,14 +42,14 @@ public record AnchorDensityFunction(DensityFunction input, Parameter parameter, 
 		AnchorPlanner.AnchorPlan plan = ((AnchorPlanFunction.Sampler) this.plan.compileSampler(context)).plan();
 		AnchorField field = AnchorField.of(plan.anchors(), this.parameter.ordinal());
 		DensitySampler input = this.input.compileSampler(context);
-		return field.isEmpty() ? input : new Sampler(input, field);
+		return field.isEmpty() && this.inlandOceans == InlandOceans.NORMAL ? input : new Sampler(input, field, AnchorField.reach(plan.anchors()), this.inlandOceans);
 	}
 
 	@Override
 	public DensityFunction rewriteChildren(final DfRewriteRule rule) {
 		DensityFunction input = rule.rewrite(this.input);
 		DensityFunction plan = rule.rewrite(this.plan);
-		return input == this.input && plan == this.plan ? this : new AnchorDensityFunction(input, this.parameter, plan);
+		return input == this.input && plan == this.plan ? this : new AnchorDensityFunction(input, this.parameter, plan, this.inlandOceans);
 	}
 
 	/** Discs never overlap, so a point gets at most one anchor's offset, which the planner caps at {@link AnchorPlanner#MAX_OFFSET}. */
@@ -79,7 +90,7 @@ public record AnchorDensityFunction(DensityFunction input, Parameter parameter, 
 		}
 	}
 
-	private record Sampler(DensitySampler input, AnchorField field) implements DensitySampler {
+	private record Sampler(DensitySampler input, AnchorField field, AnchorField reach, InlandOceans oceans) implements DensitySampler {
 		@Override
 		public void sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume) {
 			this.input.sampleVolume(context, outputBuffer, volume);
@@ -89,10 +100,12 @@ public record AnchorDensityFunction(DensityFunction input, Parameter parameter, 
 				int blockZ = volume.blockZ(z);
 
 				for (int x = 0; x < volume.sizeX(); x++) {
-					float offset = this.field.offset(volume.blockX(x), blockZ);
+					int blockX = volume.blockX(x);
+					float offset = this.field.offset(blockX, blockZ);
+					float reach = this.reach(blockX, blockZ);
 
 					for (int y = 0; y < volume.sizeY(); y++, index++) {
-						outputBuffer.set(index, outputBuffer.get(index) + offset);
+						outputBuffer.set(index, this.oceans.land(outputBuffer.get(index), reach) + offset);
 					}
 				}
 			}
@@ -100,7 +113,12 @@ public record AnchorDensityFunction(DensityFunction input, Parameter parameter, 
 
 		@Override
 		public float sampleValue(final SamplerContext context, final int blockX, final int blockY, final int blockZ) {
-			return this.input.sampleValue(context, blockX, blockY, blockZ) + this.field.offset(blockX, blockZ);
+			return this.oceans.land(this.input.sampleValue(context, blockX, blockY, blockZ), this.reach(blockX, blockZ)) + this.field.offset(blockX, blockZ);
+		}
+
+		// Normal worlds lift nothing, so they skip the lookup.
+		private float reach(int blockX, int blockZ) {
+			return this.oceans == InlandOceans.NORMAL ? 1.0F : this.reach.offset(blockX, blockZ);
 		}
 	}
 }

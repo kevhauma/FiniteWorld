@@ -1,20 +1,25 @@
 package io.github.kevhauma.finiteworld;
 
+import io.github.kevhauma.finiteworld.anchor.AnchorDensityFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
+import io.github.kevhauma.finiteworld.anchor.InlandOceans;
 import io.github.kevhauma.finiteworld.edge.EdgeCapDensityFunction;
 import io.github.kevhauma.finiteworld.edge.EdgeDensityFunction;
 import io.github.kevhauma.finiteworld.shape.IslandShape;
 import io.github.kevhauma.finiteworld.shape.ShapeKind;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -67,11 +72,55 @@ public final class FiniteRadius {
 			: Optional.empty();
 	}
 
+	/** The inland oceans of a Finite overworld (its continentalness {@code finiteworld:anchor}), empty for any other generator. */
+	public static Optional<InlandOceans> inlandOceans(WorldDimensions dimensions) {
+		return dimensions.overworld() instanceof NoiseBasedChunkGenerator generator ? inlandOceans(generator.generatorSettings().value()) : Optional.empty();
+	}
+
+	public static Optional<InlandOceans> inlandOceans(NoiseGeneratorSettings settings) {
+		List<InlandOceans> found = new ArrayList<>();
+		new DfRewriteRule() {
+			@Override
+			public DensityFunction rewrite(DensityFunction function) {
+				if (function instanceof AnchorDensityFunction anchor && anchor.parameter() == AnchorDensityFunction.Parameter.CONTINENTS) {
+					found.add(anchor.inlandOceans());
+				}
+				return function.rewriteChildren(this);
+			}
+		}.rewrite(settings.noiseRouter().continents());
+		return found.stream().findFirst();
+	}
+
 	/** The dimensions with the Finite overworld in this shape, held directly so it is saved with the world. */
 	public static WorldDimensions withShape(WorldDimensions dimensions, HolderLookup.Provider registries, IslandShape shape) {
+		return withSettings(dimensions, registries, settings -> withShape(settings, shape));
+	}
+
+	/** The dimensions with the Finite overworld's continentalness {@code finiteworld:anchor} at these inland oceans, saved with the world. */
+	public static WorldDimensions withInlandOceans(WorldDimensions dimensions, HolderLookup.Provider registries, InlandOceans oceans) {
+		return withSettings(dimensions, registries, settings -> withInlandOceans(settings, oceans));
+	}
+
+	public static NoiseGeneratorSettings withInlandOceans(NoiseGeneratorSettings settings, InlandOceans oceans) {
+		return rewrite(settings, rule(oceans));
+	}
+
+	private static WorldDimensions withSettings(WorldDimensions dimensions, HolderLookup.Provider registries, UnaryOperator<NoiseGeneratorSettings> change) {
 		NoiseBasedChunkGenerator overworld = (NoiseBasedChunkGenerator) dimensions.overworld();
-		NoiseGeneratorSettings settings = withShape(overworld.generatorSettings().value(), shape);
+		NoiseGeneratorSettings settings = change.apply(overworld.generatorSettings().value());
 		return dimensions.replaceOverworldGenerator(registries, new NoiseBasedChunkGenerator(overworld.getBiomeSource(), Holder.direct(settings)));
+	}
+
+	/** Dedicated servers: {@code "inland_oceans"} in {@code generator-settings} is {@code normal}, {@code fewer} or {@code none}; a bad value is logged and ignored. */
+	public static WorldDimensions withConfiguredInlandOceans(WorldDimensions dimensions, HolderLookup.Provider registries, JsonObject config) {
+		JsonElement value = config.get("inland_oceans");
+		if (value == null || inlandOceans(dimensions).isEmpty()) {
+			return dimensions;
+		}
+		return InlandOceans.CODEC.parse(JsonOps.INSTANCE, value)
+			.resultOrPartial(error -> FiniteWorld.LOGGER.error("generator-settings {}: {}; keeping {}", config, error, inlandOceans(dimensions).orElseThrow()))
+			.map(oceans -> withInlandOceans(dimensions, registries, oceans))
+			.orElse(dimensions);
 	}
 
 	/**
@@ -113,7 +162,10 @@ public final class FiniteRadius {
 	 * {@code spawn_target} only holds references, so it is left alone (see {@link #withShape(List, IslandShape)}).
 	 */
 	public static NoiseGeneratorSettings withShape(NoiseGeneratorSettings settings, IslandShape shape) {
-		DfRewriteRule rule = rule(shape);
+		return rewrite(settings, rule(shape));
+	}
+
+	private static NoiseGeneratorSettings rewrite(NoiseGeneratorSettings settings, DfRewriteRule rule) {
 		NoiseRouter r = settings.noiseRouter();
 		NoiseRouter router = new NoiseRouter(rule.rewrite(r.temperature()), rule.rewrite(r.vegetation()), rule.rewrite(r.continents()),
 			rule.rewrite(r.erosion()), rule.rewrite(r.depth()), rule.rewrite(r.ridges()), rule.rewrite(r.chunkSurfaceLevel()), rule.rewrite(r.finalDensity()));
@@ -152,6 +204,19 @@ public final class FiniteRadius {
 					case EdgeCapDensityFunction c when !c.shape().equals(shape) -> new EdgeCapDensityFunction(c.input(), shape, c.seaLevel());
 					case AnchorPlanFunction p when !p.shape().equals(shape) ->
 						new AnchorPlanFunction(shape, p.band(), p.biomes(), p.exclude(), p.temperature(), p.vegetation(), p.continents(), p.erosion(), p.ridges());
+					case DensityFunction same -> same;
+				};
+			}
+		};
+	}
+
+	private static DfRewriteRule rule(InlandOceans oceans) {
+		return new DfRewriteRule() {
+			@Override
+			public DensityFunction rewrite(DensityFunction function) {
+				return switch (function.rewriteChildren(this)) {
+					case AnchorDensityFunction a when a.parameter() == AnchorDensityFunction.Parameter.CONTINENTS && a.inlandOceans() != oceans ->
+						a.withInlandOceans(oceans);
 					case DensityFunction same -> same;
 				};
 			}

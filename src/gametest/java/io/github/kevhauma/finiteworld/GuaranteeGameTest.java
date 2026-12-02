@@ -3,6 +3,7 @@ package io.github.kevhauma.finiteworld;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
 import io.github.kevhauma.finiteworld.edge.EdgeDensityFunction;
+import io.github.kevhauma.finiteworld.anchor.InlandOceans;
 import io.github.kevhauma.finiteworld.edge.EdgeFalloff;
 import io.github.kevhauma.finiteworld.shape.Circle;
 import io.github.kevhauma.finiteworld.shape.Crescent;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.DoubleSummaryStatistics;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -236,6 +238,47 @@ public class GuaranteeGameTest {
 			.toList();
 
 		helper.assertTrue(failed.isEmpty(), Component.literal("Donut spawn not on a forest starter island: " + failed));
+		helper.succeed();
+	}
+
+	/**
+	 * Inland oceans: Fewer leaves fewer ocean columns inside the island than Normal, None leaves them only inside anchor discs
+	 * (around an anchored mushroom field, say), and every checklist biome is still found.
+	 */
+	@GameTest
+	public void inlandOceansShrink(GameTestHelper helper) {
+		RegistryAccess registries = helper.getLevel().registryAccess();
+		NoiseBasedChunkGenerator preset = (NoiseBasedChunkGenerator) finiteOverworld(registries).generator();
+		MultiNoiseBiomeSource biomes = (MultiNoiseBiomeSource) preset.getBiomeSource();
+		Set<Holder<Biome>> checklist = biomes.possibleBiomes().stream().filter(biome -> !biome.is(BiomeTags.IS_OCEAN)).collect(Collectors.toSet());
+		IslandShape shape = new Circle(4000.0F);
+		// Past the edge band plus its outline depth, where only the inland oceans setting changes continentalness.
+		List<Point> inside = grid(BIOME_STEP, shape, 800, Double.POSITIVE_INFINITY).toList();
+		List<String> wrong = LongStream.rangeClosed(1, 5).boxed().toList().parallelStream()
+			.map(seed -> {
+				Map<InlandOceans, String> problems = new EnumMap<>(InlandOceans.class);
+				Map<InlandOceans, Long> oceans = Stream.of(InlandOceans.values()).collect(Collectors.toMap(level -> level, level -> {
+					NoiseGeneratorSettings settings = FiniteRadius.withInlandOceans(FiniteRadius.withShape(preset.generatorSettings().value(), shape), level);
+					RandomState random = RandomState.create(registries.lookupOrThrow(Registries.NOISE), seed, settings);
+					Climate.Sampler climate = random.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
+					AnchorPlan plan = planOf(random, settings);
+					Set<Holder<Biome>> found = biomesInside(biomes, random, shape, plan);
+					List<Holder<Biome>> missing = checklist.stream().filter(biome -> !found.contains(biome)).toList();
+					List<Point> ocean = inside.stream().filter(p -> biomes.getNoiseBiome(Climate.target(climate.temperature().sampleValue(p.x(), 0, p.z()),
+						climate.humidity().sampleValue(p.x(), 0, p.z()), climate.continentalness().sampleValue(p.x(), 0, p.z()),
+						climate.erosion().sampleValue(p.x(), 0, p.z()), 0.0F, climate.weirdness().sampleValue(p.x(), 0, p.z()))).is(BiomeTags.IS_OCEAN)).toList();
+					long outsideAnchors = ocean.stream().filter(p -> plan.anchors().stream().noneMatch(a -> Math.hypot(p.x() - a.x(), p.z() - a.z()) < a.radius())).count();
+					if (!missing.isEmpty() || level == InlandOceans.NONE && outsideAnchors > 0) {
+						problems.put(level, "missing " + names(missing) + ", " + outsideAnchors + " ocean columns outside anchors");
+					}
+					return (long) ocean.size();
+				}));
+				FiniteWorld.LOGGER.info("[OCEANS] seed {} circle 4000: ocean columns of {} inside {}", seed, inside.size(), oceans);
+				return problems.isEmpty() && oceans.get(InlandOceans.FEWER) < oceans.get(InlandOceans.NORMAL) ? null : "seed " + seed + ": " + oceans + " " + problems;
+			})
+			.filter(Objects::nonNull)
+			.toList();
+		helper.assertTrue(wrong.isEmpty(), Component.literal("Inland oceans: " + wrong));
 		helper.succeed();
 	}
 

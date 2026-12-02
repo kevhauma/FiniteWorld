@@ -41,7 +41,15 @@ final class AnchorField {
 
 	/** The field of {@code parameter} (router order index into {@link Anchor#offset()}). */
 	static AnchorField of(List<Anchor> anchors, int parameter) {
-		List<Anchor> active = anchors.stream().filter(a -> a.offset().get(parameter) != 0.0F).toList();
+		return of(anchors.stream().filter(a -> a.offset().get(parameter) != 0.0F).toList(), a -> a.offset().get(parameter));
+	}
+
+	/** How far every anchor reaches: 1 at a centre, fading to 0 at its radius (discs never overlap, so at most 1). */
+	static AnchorField reach(List<Anchor> anchors) {
+		return of(anchors, a -> 1.0);
+	}
+
+	private static AnchorField of(List<Anchor> active, ToDoubleFunction<Anchor> offset) {
 		if (active.isEmpty()) {
 			return EMPTY;
 		}
@@ -59,7 +67,7 @@ final class AnchorField {
 		List<Anchor> entries = cells.stream().flatMap(List::stream).toList();
 		return new AnchorField(minCellX, minCellZ, cellsX, cellsZ, start,
 			floats(entries, a -> a.x()), floats(entries, a -> a.z()),
-				floats(entries, a -> (float) a.radius() * a.radius()), floats(entries, a -> a.offset().get(parameter)));
+				floats(entries, a -> (float) a.radius() * a.radius()), floats(entries, offset));
 	}
 
 	/** Whether every sample is 0 (no anchor moves this parameter). */

@@ -17,5 +17,9 @@
   "createWorld.customize.finiteworld.width": "Land width at the back (blocks)",
   "createWorld.customize.finiteworld.range": "Each a whole number from %s to %s",
   "createWorld.customize.finiteworld.donut_rule": "The ring is at least %s wide; you start on a small forest island",
-  "createWorld.customize.finiteworld.crescent_rule": "Width from %s up to the radius; the bay opens north"
+  "createWorld.customize.finiteworld.crescent_rule": "Width from %s up to the radius; the bay opens north",
+  "createWorld.customize.finiteworld.inland_oceans": "Inland oceans",
+  "createWorld.customize.finiteworld.inland_oceans.normal": "Normal",
+  "createWorld.customize.finiteworld.inland_oceans.fewer": "Fewer",
+  "createWorld.customize.finiteworld.inland_oceans.none": "None"
 }

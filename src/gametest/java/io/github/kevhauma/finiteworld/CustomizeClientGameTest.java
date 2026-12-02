@@ -40,7 +40,7 @@ public class CustomizeClientGameTest implements FabricClientGameTest {
 		context.waitForScreen(FiniteRadiusScreen.class);
 		context.takeScreenshot(TestScreenshotOptions.of("customize-finite").disableCounterPrefix());
 
-		// The shape button is the screen's only CycleButton; scrolling down steps it forward. Each step rebuilds the widgets.
+		// The shape button is the screen's first CycleButton; scrolling down steps it forward. Each step rebuilds the widgets.
 		for (int i = 0; i < 3; i++) { // Round, Square, Rectangle, Triangle
 			context.runOnClient(minecraft -> minecraft.gui.screen().children().stream().filter(CycleButton.class::isInstance)
 				.findFirst().orElseThrow().mouseScrolled(0.0, 0.0, 0.0, -1.0));

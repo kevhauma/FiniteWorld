@@ -2,6 +2,7 @@ package io.github.kevhauma.finiteworld;
 
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
+import io.github.kevhauma.finiteworld.anchor.InlandOceans;
 import io.github.kevhauma.finiteworld.shape.Circle;
 import io.github.kevhauma.finiteworld.shape.Crescent;
 import io.github.kevhauma.finiteworld.shape.Donut;
@@ -117,6 +118,30 @@ public class RadiusGameTest {
 			.map(e -> e.getKey() + " is not " + e.getValue())
 			.toList();
 		helper.assertTrue(kept.equals(new Circle(4000.0F)) && wrong.isEmpty(), Component.literal("generator-settings: " + wrong + ", preset " + kept));
+		helper.succeed();
+	}
+
+	/** Inland oceans from {@code generator-settings} reach the world and survive its save; a bad value keeps the preset's normal. */
+	@GameTest
+	public void configuredInlandOceans(GameTestHelper helper) {
+		RegistryAccess registries = helper.getLevel().registryAccess();
+		RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
+		WorldDimensions preset = GuaranteeGameTest.finiteDimensions(registries);
+		Map<String, InlandOceans> expected = Map.of(
+			"{\"inland_oceans\":\"none\"}", InlandOceans.NONE,
+			"{\"inland_oceans\":\"fewer\",\"radius\":5000}", InlandOceans.FEWER,
+			"{\"inland_oceans\":\"lots\"}", InlandOceans.NORMAL,
+			"{}", InlandOceans.NORMAL);
+		List<String> wrong = expected.entrySet().stream()
+			.filter(e -> {
+				JsonObject config = JsonParser.parseString(e.getKey()).getAsJsonObject();
+				WorldDimensions configured = FiniteRadius.withConfiguredInlandOceans(FiniteRadius.withConfiguredShape(preset, registries, config), registries, config);
+				WorldDimensions reloaded = WorldDimensions.CODEC.codec().parse(ops, WorldDimensions.CODEC.codec().encodeStart(ops, configured).getOrThrow()).getOrThrow();
+				return FiniteRadius.inlandOceans(reloaded).orElseThrow() != e.getValue();
+			})
+			.map(e -> e.getKey() + " is not " + e.getValue())
+			.toList();
+		helper.assertTrue(wrong.isEmpty(), Component.literal("generator-settings inland oceans: " + wrong));
 		helper.succeed();
 	}
 

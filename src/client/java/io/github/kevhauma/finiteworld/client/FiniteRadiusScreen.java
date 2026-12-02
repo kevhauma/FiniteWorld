@@ -2,13 +2,14 @@ package io.github.kevhauma.finiteworld.client;
 
 import io.github.kevhauma.finiteworld.FiniteRadius;
 import io.github.kevhauma.finiteworld.FiniteWorld;
+import io.github.kevhauma.finiteworld.anchor.InlandOceans;
 import io.github.kevhauma.finiteworld.shape.IslandShape;
 import io.github.kevhauma.finiteworld.shape.ShapeKind;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -31,29 +32,32 @@ import net.minecraft.world.level.levelgen.presets.WorldPreset;
 
 /**
  * The Finite preset's Customize screen (UI-1, UI-2): a shape button and one size field per size the shape has, each centre to
- * edge. Done only when every field is a whole number in [MIN, MAX]. Switching shape keeps the numbers typed so far.
+ * edge, then an inland oceans button. Done only when every field is a whole number in [MIN, MAX]. Switching shape keeps the numbers typed so far.
  */
 public class FiniteRadiusScreen extends Screen {
 	public static final Optional<ResourceKey<WorldPreset>> PRESET = Optional.of(ResourceKey.create(Registries.WORLD_PRESET, FiniteWorld.id("finite")));
 	// A datapack can replace the preset's overworld with one that has no shape; Customize then stays on the Create World screen.
 	public static final PresetEditor EDITOR = (parent, settings) -> FiniteRadius.of(settings.selectedDimensions())
-		.<Screen>map(shape -> new FiniteRadiusScreen(parent, shape, chosen -> parent.getUiState()
-			.updateDimensions((registries, dimensions) -> FiniteRadius.withShape(dimensions, registries, chosen))))
+		.<Screen>map(shape -> new FiniteRadiusScreen(parent, shape, FiniteRadius.inlandOceans(settings.selectedDimensions()).orElse(InlandOceans.NORMAL),
+			(chosen, oceans) -> parent.getUiState().updateDimensions((registries, dimensions) ->
+				FiniteRadius.withInlandOceans(FiniteRadius.withShape(dimensions, registries, chosen), registries, oceans))))
 		.orElse(parent);
 	private static final String KEY = "createWorld.customize.finiteworld.";
 
 	// Built afresh by each init(): switching shape rebuilds the widgets, and a reused layout would keep the old ones.
 	private HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
 	private final Screen parent;
-	private final Consumer<IslandShape> apply;
+	private final BiConsumer<IslandShape, InlandOceans> apply;
 	private ShapeKind<?> kind;
+	private InlandOceans oceans;
 	// The numbers typed so far, one per field, as many as the kind with the most sizes; switching shape keeps them.
 	private final List<String> typed;
 
-	private FiniteRadiusScreen(Screen parent, IslandShape shape, Consumer<IslandShape> apply) {
+	private FiniteRadiusScreen(Screen parent, IslandShape shape, InlandOceans oceans, BiConsumer<IslandShape, InlandOceans> apply) {
 		super(Component.translatable("createWorld.customize.finiteworld.title"));
 		this.parent = parent;
 		this.apply = apply;
+		this.oceans = oceans;
 		// The first kind that describes it, so an equal rectangle opens as Square.
 		this.kind = ShapeKind.all().stream().filter(kind -> kind.describes(shape)).findFirst().orElseThrow();
 		List<Float> sizes = this.kind.valuesOf(shape);
@@ -68,7 +72,7 @@ public class FiniteRadiusScreen extends Screen {
 		this.layout.addTitleHeader(this.title, this.font);
 		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
 		Button done = footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> {
-			this.apply.accept(this.shape().orElseThrow());
+			this.apply.accept(this.shape().orElseThrow(), this.oceans);
 			this.onClose();
 		}).build());
 		footer.addChild(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).build());
@@ -94,6 +98,9 @@ public class FiniteRadiusScreen extends Screen {
 		if (Language.getInstance().has(rule)) {
 			contents.addChild(new StringWidget(Component.translatable(rule, (int) IslandShape.THINNEST), this.font));
 		}
+		contents.addChild(CycleButton.<InlandOceans>builder(oceans -> Component.translatable(KEY + "inland_oceans." + oceans.getSerializedName()), this.oceans)
+			.withValues(InlandOceans.values())
+			.create(Component.translatable(KEY + "inland_oceans"), (button, next) -> this.oceans = next));
 
 		this.layout.visitWidgets(this::addRenderableWidget);
 		this.setInitialFocus(fields.getFirst());
