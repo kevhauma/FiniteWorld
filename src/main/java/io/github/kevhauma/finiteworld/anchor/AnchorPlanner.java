@@ -1,12 +1,14 @@
 package io.github.kevhauma.finiteworld.anchor;
 
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -32,6 +34,7 @@ public final class AnchorPlanner {
 	public static final float MAX_OFFSET = 1.0F;
 	private static final int PARAMETERS = 5;
 	private static final int CONTINENTS = 2;
+	static final String STARTER_BIOME = "minecraft:forest";
 
 	private AnchorPlanner() {
 	}
@@ -74,8 +77,15 @@ public final class AnchorPlanner {
 			.map(biome -> Target.of(biome, grid))
 			.sorted(Comparator.comparingDouble(Target::best).reversed())
 			.toList();
+		// A donut's starter island is where you spawn: its forest anchor, pinned at the centre, means a boat can always be built.
+		Optional<Target> starter = hardestFirst.stream()
+			.filter(target -> shape.starterIsland() && target.biome().id().equals(STARTER_BIOME))
+			.findFirst();
 		List<Anchor> anchors = new ArrayList<>();
-		hardestFirst.forEach(target -> anchors.add(target.place(climate, grid, centres, anchors)));
+		starter.ifPresent(target -> anchors.add(target.anchor(target.spot(0, 0, sample(climate, 0, 0)))));
+		hardestFirst.stream()
+			.filter(target -> starter.filter(target::equals).isEmpty())
+			.forEach(target -> anchors.add(target.place(climate, grid, centres, anchors)));
 		return new AnchorPlan(grid.points(), List.copyOf(anchors));
 	}
 
@@ -187,6 +197,11 @@ public final class AnchorPlanner {
 					.map(c -> this.spot(c.x(), c.z(), sample(climate, c.x(), c.z()))))
 				.min(Comparator.comparingDouble(Spot::distance))
 				.orElseThrow();
+			return this.anchor(best);
+		}
+
+		/** This biome's anchor at the spot, with the offset that pulls its climate into the nearest box core. */
+		Anchor anchor(Spot best) {
 			float[] core = this.cores[best.nearest()];
 			List<Float> offset = IntStream.range(0, best.climate().length)
 				.mapToObj(p -> Math.clamp(Math.clamp(best.climate()[p], core[2 * p], core[2 * p + 1]) - best.climate()[p], -MAX_OFFSET, MAX_OFFSET))

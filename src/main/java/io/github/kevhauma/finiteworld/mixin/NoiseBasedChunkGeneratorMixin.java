@@ -1,7 +1,7 @@
 package io.github.kevhauma.finiteworld.mixin;
 
 import io.github.kevhauma.finiteworld.FiniteRadius;
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
 
 import java.util.List;
 

@@ -3,6 +3,9 @@ package io.github.kevhauma.finiteworld;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.Anchor;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
+import io.github.kevhauma.finiteworld.shape.Circle;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Rectangle;
 
 import java.util.List;
 import java.util.Set;
@@ -42,8 +45,8 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
 public class AnchorPlanGameTest {
 	private static final ResourceKey<DensityFunction> PLAN = ResourceKey.create(Registries.DENSITY_FUNCTION, FiniteWorld.id("overworld/anchor_plan"));
 	private static final long SEED = 12345L;
-	private static final List<IslandShape> TEST_SERVER_SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(5000.0F),
-		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 6000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F));
+	private static final List<IslandShape> TEST_SERVER_SHAPES = List.of(new Circle(3000.0F), new Circle(5000.0F),
+		new Rectangle(3000.0F, 3000.0F), new Rectangle(3000.0F, 6000.0F), new Rectangle(3000.0F, 20000.0F));
 
 	@GameTest
 	public void planOncePerWorldNeverForDefault(GameTestHelper helper) {
@@ -93,7 +96,7 @@ public class AnchorPlanGameTest {
 		NoiseGeneratorSettings finite = ((NoiseBasedChunkGenerator) GuaranteeGameTest.finiteOverworld(registries).generator()).generatorSettings().value();
 		AnchorPlanFunction p = (AnchorPlanFunction) registries.lookupOrThrow(Registries.DENSITY_FUNCTION).getValueOrThrow(PLAN);
 		// Radius minus band below one anchor radius: the codec rejects this, so build it in code.
-		AnchorPlanFunction noRoom = new AnchorPlanFunction(new IslandShape.Circle(3000.0F), 2900.0F,
+		AnchorPlanFunction noRoom = new AnchorPlanFunction(new Circle(3000.0F), 2900.0F,
 			p.biomes(), p.exclude(), p.temperature(), p.vegetation(), p.continents(), p.erosion(), p.ridges());
 		RandomState random = RandomState.create(registries.lookupOrThrow(Registries.NOISE), SEED, finite);
 		long before = AnchorPlanFunction.plansComputed();
@@ -117,7 +120,7 @@ public class AnchorPlanGameTest {
 		DynamicOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
 		Codec<AnchorPlanFunction> codec = AnchorPlanFunction.CODEC.codec();
 		List<String> rejected = IntStream.iterate(FiniteRadius.MIN, r -> r <= FiniteRadius.MAX, r -> r + 1000)
-			.mapToObj(radius -> new AnchorPlanFunction(new IslandShape.Circle(radius), p.band(),
+			.mapToObj(radius -> new AnchorPlanFunction(new Circle(radius), p.band(),
 				p.biomes(), p.exclude(), p.temperature(), p.vegetation(), p.continents(), p.erosion(), p.ridges()))
 			.map(plan -> codec.encodeStart(ops, plan).flatMap(json -> codec.parse(ops, json)))
 			.filter(DataResult::isError)
@@ -139,7 +142,7 @@ public class AnchorPlanGameTest {
 		RegistryAccess registries = helper.getLevel().registryAccess();
 		HolderGetter<NormalNoise> noises = registries.lookupOrThrow(Registries.NOISE);
 		NoiseGeneratorSettings finite = ((NoiseBasedChunkGenerator) GuaranteeGameTest.finiteOverworld(registries).generator()).generatorSettings().value();
-		List<Long> millis = Stream.of(new IslandShape.Circle(FiniteRadius.MAX), new IslandShape.Rectangle(FiniteRadius.MAX, FiniteRadius.MAX))
+		List<Long> millis = Stream.of(new Circle(FiniteRadius.MAX), new Rectangle(FiniteRadius.MAX, FiniteRadius.MAX))
 			.map(shape -> {
 				NoiseGeneratorSettings settings = FiniteRadius.withShape(finite, shape);
 				long start = System.nanoTime();

@@ -2,7 +2,8 @@ package io.github.kevhauma.finiteworld.edge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Circle;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ import net.minecraft.server.Bootstrap;
 /** EDGE-4: a circle shape gives what the radius-only nodes gave, across the band and past the outline. */
 class CircleMatchesRadiusTest {
 	private static final float RADIUS = 4000.0F;
-	private static final IslandShape CIRCLE = new IslandShape.Circle(RADIUS);
+	private static final IslandShape CIRCLE = new Circle(RADIUS);
 	private static final int SEA_LEVEL = 63;
 
 	@BeforeAll

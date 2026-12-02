@@ -44,7 +44,7 @@ Top views of whole Finite worlds, pre-generated with [Chunky](https://modrinth.c
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Download the newest `finiteworld-<version>.jar` from [GitHub Releases](https://github.com/kevhauma/FiniteWorld/releases) (releases are marked pre-release for now) and put it with [Fabric API](https://modrinth.com/mod/fabric-api) in your `mods` folder. To build it yourself, run `./gradlew build` (see [Development](#development)); the jar lands in `build/libs/`.
-3. Start the game, open **Create World**, and under **World Type** pick **Finite**. Pick the island's shape and size with **Customize**: Round, Square, Rectangle or Triangle, each size measured from the centre to the edge (default Round 4,000 blocks, each size from 3,000 to 20,000; Square 3,000 is 6,000 blocks across; a Triangle points north and its radius reaches the middle of each side). The shape is fixed once the world is created. Normal worlds are not affected.
+3. Start the game, open **Create World**, and under **World Type** pick **Finite**. Pick the island's shape and size with **Customize**: Round, Square, Rectangle, Triangle, Donut or Crescent, each size measured from the centre to the edge (default Round 4,000 blocks, each size from 3,000 to 20,000; Square 3,000 is 6,000 blocks across; a Triangle points north and its radius reaches the middle of each side). A **Donut** is a ring of land around a lagoon: you start on a small forest island in the middle, with wood for a boat, and the ring is at least 6,000 wide (outer radius 9,000 with inner radius 3,000 is the smallest). A **Crescent** is a circle with a bite out of it, its bay opening north; its width is the land's thickness at the back, from 6,000 (the default) up to the radius, and you start in the middle of the back. The shape is fixed once the world is created. Normal worlds are not affected.
 
 | World Type: Finite | Customize |
 | --- | --- |
@@ -57,7 +57,7 @@ level-type=finiteworld\:finite
 generator-settings={"radius"\:5000}
 ```
 
-For a square use `generator-settings={"shape"\:"square","radius"\:4000}`, for a rectangle `generator-settings={"shape"\:"rectangle","radius_x"\:3000,"radius_z"\:5000}` (`radius_x` east–west, `radius_z` north–south), for a triangle `generator-settings={"shape"\:"triangle","radius"\:3000}`. A bad value is logged and the default kept.
+For a square use `generator-settings={"shape"\:"square","radius"\:4000}`, for a rectangle `generator-settings={"shape"\:"rectangle","radius_x"\:3000,"radius_z"\:5000}` (`radius_x` east–west, `radius_z` north–south), for a triangle `generator-settings={"shape"\:"triangle","radius"\:3000}`, for a donut `generator-settings={"shape"\:"donut","radius"\:9000,"inner_radius"\:3000}`, for a crescent `generator-settings={"shape"\:"crescent","radius"\:8000,"width"\:6000}` (`width` optional). A bad value is logged and the default kept.
 
 ## Requirements
 

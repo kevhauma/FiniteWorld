@@ -2,6 +2,12 @@ package io.github.kevhauma.finiteworld;
 
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
+import io.github.kevhauma.finiteworld.shape.Circle;
+import io.github.kevhauma.finiteworld.shape.Crescent;
+import io.github.kevhauma.finiteworld.shape.Donut;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Rectangle;
+import io.github.kevhauma.finiteworld.shape.Triangle;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,7 +52,7 @@ public class RadiusGameTest {
 		RegistryAccess registries = helper.getLevel().registryAccess();
 		RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
 		WorldDimensions preset = GuaranteeGameTest.finiteDimensions(registries);
-		WorldDimensions custom = FiniteRadius.withShape(preset, registries, new IslandShape.Circle(RADIUS));
+		WorldDimensions custom = FiniteRadius.withShape(preset, registries, new Circle(RADIUS));
 
 		// What world_gen_settings.dat stores: WorldGenSettings holds WorldDimensions.CODEC.
 		JsonElement saved = WorldDimensions.CODEC.codec().encodeStart(ops, custom).getOrThrow();
@@ -58,7 +64,7 @@ public class RadiusGameTest {
 			Component.literal("Saved radius nodes " + types + " with radii " + radii + ", expected " + RADIUS_TYPES + " at " + RADIUS + " without a shape field"));
 
 		WorldDimensions reloaded = WorldDimensions.CODEC.codec().parse(ops, saved).getOrThrow();
-		helper.assertTrue(FiniteRadius.of(reloaded).orElseThrow().equals(new IslandShape.Circle(RADIUS))
+		helper.assertTrue(FiniteRadius.of(reloaded).orElseThrow().equals(new Circle(RADIUS))
 				&& WorldDimensions.CODEC.codec().encodeStart(ops, reloaded).getOrThrow().equals(saved),
 			Component.literal("Reloaded settings differ from the saved ones"));
 		helper.succeed();
@@ -69,7 +75,7 @@ public class RadiusGameTest {
 	public void rectangleSavedInGeneratorSettings(GameTestHelper helper) {
 		RegistryAccess registries = helper.getLevel().registryAccess();
 		RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
-		IslandShape rectangle = new IslandShape.Rectangle(3000.0F, 5000.0F);
+		IslandShape rectangle = new Rectangle(3000.0F, 5000.0F);
 		JsonElement saved = WorldDimensions.CODEC.codec()
 			.encodeStart(ops, FiniteRadius.withShape(GuaranteeGameTest.finiteDimensions(registries), registries, rectangle)).getOrThrow();
 		List<JsonObject> nodes = new ArrayList<>();
@@ -92,22 +98,25 @@ public class RadiusGameTest {
 		RegistryAccess registries = helper.getLevel().registryAccess();
 		WorldDimensions preset = GuaranteeGameTest.finiteDimensions(registries);
 		IslandShape kept = FiniteRadius.of(preset).orElseThrow();
-		Map<String, IslandShape> expected = Map.of(
-			"{\"radius\":5000}", new IslandShape.Circle(5000.0F),
-			"{\"shape\":\"square\",\"radius\":4000}", new IslandShape.Rectangle(4000.0F, 4000.0F),
-			"{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}", new IslandShape.Rectangle(3000.0F, 5000.0F),
-			"{\"shape\":\"triangle\",\"radius\":3000}", new IslandShape.Triangle(3000.0F),
-			"{\"radius\":2999}", kept,
-			"{\"shape\":\"rectangle\",\"radius_x\":3000}", kept,
-			"{\"shape\":\"hexagon\",\"radius\":4000}", kept,
-			"{\"radius\":\"abc\"}", kept,
-			"{}", kept);
+		Map<String, IslandShape> expected = Map.ofEntries(
+			Map.entry("{\"radius\":5000}", new Circle(5000.0F)),
+			Map.entry("{\"shape\":\"square\",\"radius\":4000}", new Rectangle(4000.0F, 4000.0F)),
+			Map.entry("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}", new Rectangle(3000.0F, 5000.0F)),
+			Map.entry("{\"shape\":\"triangle\",\"radius\":3000}", new Triangle(3000.0F)),
+			Map.entry("{\"shape\":\"donut\",\"radius\":9000,\"inner_radius\":3000}", new Donut(9000.0F, 3000.0F)),
+			Map.entry("{\"shape\":\"crescent\",\"radius\":8000}", new Crescent(8000.0F, 6000.0F)),
+			Map.entry("{\"shape\":\"donut\",\"radius\":8000,\"inner_radius\":3000}", kept),
+			Map.entry("{\"radius\":2999}", kept),
+			Map.entry("{\"shape\":\"rectangle\",\"radius_x\":3000}", kept),
+			Map.entry("{\"shape\":\"hexagon\",\"radius\":4000}", kept),
+			Map.entry("{\"radius\":\"abc\"}", kept),
+			Map.entry("{}", kept));
 		List<String> wrong = expected.entrySet().stream()
 			.filter(e -> !FiniteRadius.of(FiniteRadius.withConfiguredShape(preset, registries, JsonParser.parseString(e.getKey()).getAsJsonObject()))
 				.orElseThrow().equals(e.getValue()))
 			.map(e -> e.getKey() + " is not " + e.getValue())
 			.toList();
-		helper.assertTrue(kept.equals(new IslandShape.Circle(4000.0F)) && wrong.isEmpty(), Component.literal("generator-settings: " + wrong + ", preset " + kept));
+		helper.assertTrue(kept.equals(new Circle(4000.0F)) && wrong.isEmpty(), Component.literal("generator-settings: " + wrong + ", preset " + kept));
 		helper.succeed();
 	}
 
@@ -128,7 +137,7 @@ public class RadiusGameTest {
 	public void spawnSearchPlansAtWorldRadius(GameTestHelper helper) {
 		RegistryAccess registries = helper.getLevel().registryAccess();
 		NoiseBasedChunkGenerator preset = (NoiseBasedChunkGenerator) GuaranteeGameTest.finiteOverworld(registries).generator();
-		NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), new IslandShape.Circle(RADIUS));
+		NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), new Circle(RADIUS));
 		NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(preset.getBiomeSource(), Holder.direct(settings));
 
 		long start = AnchorPlanFunction.plansComputed();
@@ -153,7 +162,7 @@ public class RadiusGameTest {
 		RegistryAccess registries = helper.getLevel().registryAccess();
 		NoiseGeneratorSettings preset = ((NoiseBasedChunkGenerator) GuaranteeGameTest.finiteOverworld(registries).generator()).generatorSettings().value();
 		List<Float> values = Stream.concat(densities(registries, preset, 4000).stream(),
-			densities(registries, FiniteRadius.withShape(preset, new IslandShape.Circle(RADIUS)), (int) RADIUS).stream()).toList();
+			densities(registries, FiniteRadius.withShape(preset, new Circle(RADIUS)), (int) RADIUS).stream()).toList();
 		List<Float> before;
 		try (InputStream in = RadiusGameTest.class.getResourceAsStream("/edge4-radius-only-density.txt")) {
 			before = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().map(Float::parseFloat).toList();

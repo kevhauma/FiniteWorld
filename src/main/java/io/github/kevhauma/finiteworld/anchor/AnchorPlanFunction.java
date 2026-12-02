@@ -1,8 +1,8 @@
 package io.github.kevhauma.finiteworld.anchor;
 
 import io.github.kevhauma.finiteworld.FiniteWorld;
-import io.github.kevhauma.finiteworld.IslandShape;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

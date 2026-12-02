@@ -1,6 +1,7 @@
 package io.github.kevhauma.finiteworld.edge;
 
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;

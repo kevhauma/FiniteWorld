@@ -57,8 +57,8 @@ moves. Shapes that don't hold the radius-3,000 circle lose the free guarantee ab
 | Squircle (superellipse) | One slider from round to square. | Low | Replaces circle and square with one shape; the slider is extra UI. |
 | Hexagon / triangle / regular polygon | Faceted coasts, blunt capes at the corners. | Low | Corners rounded like the rectangle's; size by the inscribed radius to keep the guarantee. |
 | Thin rectangle | Long strips narrower than 6,000. | Medium | Needs a measured width limit and a stronghold fallback set (vanilla's first ring can sit entirely under the sea). |
-| Donut / atoll | A ring of land around a sheltered inland sea, with real ocean biomes and a second coastline inside. | Medium | The centre is water, so spawn has to target the ring (the spawn ramp is radial today). Ring width needs a thin-shape limit. Vanilla's first stronghold ring (1,280–2,816) can sit right under the land ring. |
-| Crescent / horseshoe | A big protected bay on one side. | Medium | Circle minus an offset circle; spawn moves off-centre. |
+| Donut / atoll | A ring of land around a sheltered inland sea, with real ocean biomes and a second coastline inside. | Medium | **Built** (see the design doc): spawn stays on a starter island at the centre with a pinned forest anchor; a ring 6,000 wide always holds a whole stronghold ring. |
+| Crescent / horseshoe | A big protected bay on one side. | Medium | **Built**: circle minus an offset circle, placed so the origin is in the middle of its back, which is at least 6,000 wide. |
 | Figure-eight / dumbbell | Two round lobes joined by an isthmus, a natural chokepoint. | Medium | The isthmus needs the minimum width or the anchors and structures split badly. |
 | Plus / star | Long peninsulas; lots of coast and capes. | Medium | Each arm is a thin rectangle with its own width limit. |
 | Spiral | One arm winding out from the centre, channels of sea between the turns; a long journey across a small area, with the next turn visible across the water. | High | The spiral's distance function is approximate; the arm needs a thin-shape limit, so a spiral needs a large area; strongholds fall in the channels. |

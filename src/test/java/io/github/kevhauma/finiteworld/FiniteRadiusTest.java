@@ -3,6 +3,13 @@ package io.github.kevhauma.finiteworld;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.kevhauma.finiteworld.shape.Circle;
+import io.github.kevhauma.finiteworld.shape.Crescent;
+import io.github.kevhauma.finiteworld.shape.Donut;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Rectangle;
+import io.github.kevhauma.finiteworld.shape.Triangle;
+
 import java.util.OptionalInt;
 
 import com.google.gson.JsonParser;
@@ -26,13 +33,30 @@ class FiniteRadiusTest {
 
 	@Test
 	void parsesEachGeneratorSettingsForm() {
-		assertEquals(new IslandShape.Circle(5000.0F), shape("{\"radius\":5000}"));
-		assertEquals(new IslandShape.Circle(5000.0F), shape("{\"radius\":\"5000\"}"));
-		assertEquals(new IslandShape.Circle(3000.0F), shape("{\"shape\":\"circle\",\"radius\":3000}"));
-		assertEquals(new IslandShape.Rectangle(4000.0F, 4000.0F), shape("{\"shape\":\"square\",\"radius\":4000}"));
-		assertEquals(new IslandShape.Rectangle(3000.0F, 5000.0F), shape("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}"));
-		assertEquals(new IslandShape.Rectangle(3000.0F, 20000.0F), shape("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":20000}"));
-		assertEquals(new IslandShape.Triangle(3000.0F), shape("{\"shape\":\"triangle\",\"radius\":3000}"));
+		assertEquals(new Circle(5000.0F), shape("{\"radius\":5000}"));
+		assertEquals(new Circle(5000.0F), shape("{\"radius\":\"5000\"}"));
+		assertEquals(new Circle(3000.0F), shape("{\"shape\":\"circle\",\"radius\":3000}"));
+		assertEquals(new Rectangle(4000.0F, 4000.0F), shape("{\"shape\":\"square\",\"radius\":4000}"));
+		assertEquals(new Rectangle(3000.0F, 5000.0F), shape("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":5000}"));
+		assertEquals(new Rectangle(3000.0F, 20000.0F), shape("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":20000}"));
+		assertEquals(new Triangle(3000.0F), shape("{\"shape\":\"triangle\",\"radius\":3000}"));
+		assertEquals(new Donut(9000.0F, 3000.0F), shape("{\"shape\":\"donut\",\"radius\":9000,\"inner_radius\":3000}"));
+		assertEquals(new Crescent(8000.0F, 7000.0F), shape("{\"shape\":\"crescent\",\"radius\":8000,\"width\":7000}"));
+		assertEquals(new Crescent(8000.0F, 6000.0F), shape("{\"shape\":\"crescent\",\"radius\":8000}"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"{\"shape\":\"donut\",\"radius\":8999,\"inner_radius\":3000}",
+		"{\"shape\":\"donut\",\"radius\":9000,\"inner_radius\":2999}",
+		"{\"shape\":\"donut\",\"radius\":9000}",
+		"{\"shape\":\"crescent\",\"radius\":8000,\"width\":5999}",
+		"{\"shape\":\"crescent\",\"radius\":8000,\"width\":8001}",
+		"{\"shape\":\"crescent\",\"radius\":5999}",
+		"{\"shape\":\"crescent\",\"width\":6000}"
+	})
+	void rejectsADonutOrCrescentOutsideItsRule(String json) {
+		assertTrue(parse(json).isError(), json);
 	}
 
 	@ParameterizedTest
@@ -85,7 +109,11 @@ class FiniteRadiusTest {
 		assertEquals("radius_z 20001 is not a whole number from 3000 to 20000",
 			parse("{\"shape\":\"rectangle\",\"radius_x\":3000,\"radius_z\":20001}").error().orElseThrow().message());
 		assertEquals("radius_z is missing", parse("{\"shape\":\"rectangle\",\"radius_x\":3000}").error().orElseThrow().message());
-		assertEquals("unknown shape hexagon, expected circle, square, rectangle or triangle",
+		assertEquals("donut ring from 4000 to 9000 is narrower than 6000",
+			parse("{\"shape\":\"donut\",\"radius\":9000,\"inner_radius\":4000}").error().orElseThrow().message());
+		assertEquals("crescent width 9000 is over its radius 8000",
+			parse("{\"shape\":\"crescent\",\"radius\":8000,\"width\":9000}").error().orElseThrow().message());
+		assertEquals("unknown shape hexagon, expected circle, square, rectangle, triangle, donut or crescent",
 			parse("{\"shape\":\"hexagon\",\"radius\":4000}").error().orElseThrow().message());
 	}
 

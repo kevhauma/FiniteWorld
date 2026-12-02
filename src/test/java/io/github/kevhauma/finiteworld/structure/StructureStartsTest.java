@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Circle;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Rectangle;
 
 import java.util.List;
 
@@ -13,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import net.minecraft.world.level.ChunkPos;
 
 class StructureStartsTest {
-	private static final IslandShape RECTANGLE = new IslandShape.Rectangle(3000.0F, 20000.0F);
+	private static final IslandShape RECTANGLE = new Rectangle(3000.0F, 20000.0F);
 
 	@Test
 	void circleMatchesTheOldDiscTest() {
@@ -25,7 +27,7 @@ class StructureStartsTest {
 					// The pre-STR-3 test: the chunk's middle within the radius.
 					boolean disc = (double) chunk.getMiddleBlockX() * chunk.getMiddleBlockX()
 						+ (double) chunk.getMiddleBlockZ() * chunk.getMiddleBlockZ() <= (double) radius * radius;
-					assertEquals(disc, StructureStarts.inside(chunk, new IslandShape.Circle(radius)), "chunk " + chunk + " at radius " + radius);
+					assertEquals(disc, StructureStarts.inside(chunk, new Circle(radius)), "chunk " + chunk + " at radius " + radius);
 				}
 			}
 		}

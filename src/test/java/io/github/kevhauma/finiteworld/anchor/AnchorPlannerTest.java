@@ -4,12 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.kevhauma.finiteworld.IslandShape;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.Anchor;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.Biome;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.Box;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.Range;
+import io.github.kevhauma.finiteworld.shape.Circle;
+import io.github.kevhauma.finiteworld.shape.Donut;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Rectangle;
 
 import java.util.List;
 import java.util.stream.IntStream;
@@ -20,8 +23,8 @@ import org.junit.jupiter.api.Test;
 
 class AnchorPlannerTest {
 	private static final float RADIUS = 4000.0F;
-	private static final IslandShape CIRCLE = new IslandShape.Circle(RADIUS);
-	private static final IslandShape RECTANGLE = new IslandShape.Rectangle(3000.0F, 5000.0F);
+	private static final IslandShape CIRCLE = new Circle(RADIUS);
+	private static final IslandShape RECTANGLE = new Rectangle(3000.0F, 5000.0F);
 	private static final float BAND = 500.0F;
 	private static final int STEP = 64;
 	private static final float OPEN = Float.POSITIVE_INFINITY;
@@ -56,7 +59,7 @@ class AnchorPlannerTest {
 	@Test
 	void circlePlansAsTheRadiusDidBeforeShapes() {
 		// Hashes of the radius-only planner's plans (before ANC-4) with this climate and checklist.
-		assertEquals(-1632577408, plan(new IslandShape.Circle(3000.0F)).hashCode());
+		assertEquals(-1632577408, plan(new Circle(3000.0F)).hashCode());
 		assertEquals(886453614, plan(CIRCLE).hashCode());
 	}
 
@@ -67,6 +70,27 @@ class AnchorPlannerTest {
 		// Inland changes at most one block per block, so a centre band + reach inland keeps the whole disc band inland.
 		assertAll(anchors.stream().map(a -> () -> assertTrue(RECTANGLE.inland(a.x(), a.z()) >= BAND + a.radius(), () -> a + " reaches into the band")));
 		assertTrue(anchors.stream().anyMatch(a -> Math.abs(a.z()) > RECTANGLE.minSize()), "every anchor sits inside the inscribed circle");
+	}
+
+	@Test
+	void donutPinsTheForestToTheStarterIslandAndPlansTheRestOnTheRing() {
+		IslandShape donut = new Donut(9000.0F, 3000.0F);
+		// Forest's box is far from the climate at the centre, so only the pin puts it there.
+		Biome forest = new Biome(AnchorPlanner.STARTER_BIOME, List.of(new Box(List.of(new Range(0.9F, OPEN), ANY, new Range(0.3F, OPEN), ANY, ANY))));
+		List<Biome> checklist = Stream.concat(CHECKLIST.stream(), Stream.of(forest)).toList();
+		List<Anchor> anchors = AnchorPlanner.plan(CLIMATE, checklist, donut, BAND, STEP).anchors();
+		assertEquals(checklist.stream().map(Biome::id).sorted().toList(), anchors.stream().map(Anchor::biome).sorted().toList());
+		Anchor home = anchors.stream().filter(a -> a.biome().equals(AnchorPlanner.STARTER_BIOME)).findFirst().orElseThrow();
+		assertEquals(List.of(0, 0), List.of(home.x(), home.z()));
+		// It pulls the centre's climate into the forest box: temperature up from 0 to 0.95, continents from 0 to 0.35.
+		assertEquals(0.95F, home.offset().get(0), 1e-6F);
+		assertEquals(0.35F, home.offset().get(2), 1e-6F);
+		assertAll(anchors.stream().filter(a -> a != home).map(a -> () -> {
+			assertTrue(donut.inland(a.x(), a.z()) >= BAND + a.radius(), () -> a + " reaches into the band");
+			assertTrue(Math.hypot(a.x(), a.z()) > 3000, () -> a + " is not on the ring");
+		}));
+		// And a donut without the forest on its checklist plans as usual.
+		assertEquals(CHECKLIST.size(), plan(donut).anchors().size());
 	}
 
 	@Test

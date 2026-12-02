@@ -1,11 +1,7 @@
-package io.github.kevhauma.finiteworld;
+package io.github.kevhauma.finiteworld.shape;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import io.github.kevhauma.finiteworld.IslandShape.Circle;
-import io.github.kevhauma.finiteworld.IslandShape.Rectangle;
-import io.github.kevhauma.finiteworld.IslandShape.Triangle;
 
 import java.util.Random;
 
@@ -21,6 +17,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class IslandShapeTest {
 	private static final Rectangle RECTANGLE = new Rectangle(3000.0F, 5000.0F);
 	private static final Triangle TRIANGLE = new Triangle(3000.0F);
+	private static final Donut DONUT = new Donut(9000.0F, 3000.0F);
+	private static final Crescent CRESCENT = new Crescent(8000.0F, 6000.0F);
 	private static final double EXACT = 1e-9;
 
 	@Test
@@ -108,11 +106,100 @@ class IslandShapeTest {
 		assertTrue(TRIANGLE.inland(TRIANGLE.halfX(), -TRIANGLE.halfZ()) < 0);
 	}
 
-	/** EdgeDensityFunction's volume early-out skips a volume by its least inland column, which must lie at a corner. */
 	@Test
-	void leastInlandOfABoxIsAtACorner() {
+	void donutIsAStarterIslandALagoonAndARing() {
+		assertEquals(Donut.STARTER, DONUT.inland(0, 0), EXACT);
+		assertEquals(Donut.STARTER, DONUT.minSize());
+		assertEquals(0.0, DONUT.inland(0, Donut.STARTER), EXACT);
+		// The lagoon: deepest halfway between the starter island and the ring.
+		assertEquals(-1000.0, DONUT.inland(-2000, 0), EXACT);
+		assertTrue(DONUT.inland(1800, 1800) < 0);
+		// The ring, 3,000 to 9,000 from the centre in every direction, deepest in its middle.
+		for (int a = 0; a < 360; a += 45) {
+			double nx = Math.cos(Math.toRadians(a));
+			double nz = Math.sin(Math.toRadians(a));
+			assertEquals(0.0, DONUT.inland(3000 * nx, 3000 * nz), 1e-6, "lagoon coast at " + a);
+			assertEquals(3000.0, DONUT.inland(6000 * nx, 6000 * nz), 1e-6, "ring middle at " + a);
+			assertEquals(0.0, DONUT.inland(9000 * nx, 9000 * nz), 1e-6, "outer coast at " + a);
+			assertEquals(-1000.0, DONUT.inland(10000 * nx, 10000 * nz), 1e-6, "sea at " + a);
+		}
+		assertEquals(9000.0F, DONUT.halfX());
+		assertEquals(9000.0F, DONUT.halfZ());
+	}
+
+	@Test
+	void crescentBackIsItsWidthWithTheOriginInTheMiddle() {
+		assertEquals(3000.0, CRESCENT.inland(0, 0), EXACT);
+		assertEquals(3000.0F, CRESCENT.minSize());
+		// The back runs from the bay's shore (north, -z) to the open sea (south, +z).
+		assertEquals(0.0, CRESCENT.inland(0, 3000), 1e-6);
+		assertEquals(0.0, CRESCENT.inland(0, -3000), 1e-6);
+		assertEquals(-1000.0, CRESCENT.inland(0, 4000), 1e-6);
+		assertEquals(-1000.0, CRESCENT.inland(0, -4000), 1e-6);
+		// The outer circle (centre 5,000 north of the origin) is the outline east and west of its centre.
+		assertEquals(0.0, CRESCENT.inland(8000, -5000), 1e-6);
+		assertEquals(0.0, CRESCENT.inland(-8000, -5000), 1e-6);
+		// The bay: well inside the outer circle, but bitten out.
+		assertTrue(CRESCENT.inland(0, -8000) < -2000);
+	}
+
+	@Test
+	void crescentTipsAreRoundedAndInsideTheSharpCrescent() {
+		double corner = Rectangle.CORNER;
+		double ra = 8000 - corner;
+		double rb = 8000 + corner;
+		double a = (ra * ra - rb * rb + 6000.0 * 6000.0) / 12000.0;
+		double b = Math.sqrt(ra * ra - a * a);
+		// The shrunk crescent's sharp tip, grown back by the corner: a rounded tip.
+		assertEquals(corner, CRESCENT.inland(b, -5000 - a), 1e-6);
+		Random random = new Random(2);
+		for (int i = 0; i < 100_000; i++) {
+			double x = random.nextDouble(-10000, 10000);
+			double z = random.nextDouble(-15000, 5000);
+			double sharp = Math.min(8000 - Math.hypot(x, z + 5000), Math.hypot(x, z + 11000) - 8000);
+			assertTrue(CRESCENT.inland(x, z) <= sharp + 1e-6, x + ", " + z);
+			// Away from the tips (near the north–south axis, south of the bay's mouth) rounding changes nothing.
+			if (Math.abs(x) < 2000 && z > -9000) {
+				assertEquals(sharp, CRESCENT.inland(x, z), 1e-6, x + ", " + z);
+			}
+		}
+	}
+
+	/** The planner and the volume early-out rely on it; the donut and crescent bound their least inland by it. */
+	@Test
+	void inlandChangesAtMostOneBlockPerBlock() {
+		Random random = new Random(3);
+		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, TRIANGLE, DONUT, CRESCENT, new Crescent(20000.0F, 6000.0F)}) {
+			for (int i = 0; i < 50_000; i++) {
+				double x = random.nextDouble(-25000, 25000);
+				double z = random.nextDouble(-25000, 25000);
+				double dx = random.nextDouble(-50, 50);
+				double dz = random.nextDouble(-50, 50);
+				assertTrue(Math.abs(shape.inland(x + dx, z + dz) - shape.inland(x, z)) <= Math.hypot(dx, dz) + 1e-6, shape + " at " + x + ", " + z);
+			}
+		}
+	}
+
+	@Test
+	void everyShapeFitsItsBoundingBox() {
+		Random random = new Random(4);
+		for (IslandShape shape : new IslandShape[] {RECTANGLE, TRIANGLE, DONUT, CRESCENT, new Crescent(20000.0F, 6000.0F), new Crescent(20000.0F, 20000.0F)}) {
+			for (int i = 0; i < 20_000; i++) {
+				double t = random.nextDouble(-1, 1);
+				// Just past each side of the box is sea.
+				assertTrue(shape.inland(shape.halfX() + 1, t * shape.halfZ()) < 0, shape::toString);
+				assertTrue(shape.inland(-shape.halfX() - 1, t * shape.halfZ()) < 0, shape::toString);
+				assertTrue(shape.inland(t * shape.halfX(), shape.halfZ() + 1) < 0, shape::toString);
+				assertTrue(shape.inland(t * shape.halfX(), -shape.halfZ() - 1) < 0, shape::toString);
+			}
+		}
+	}
+
+	/** EdgeDensityFunction's volume early-out skips a volume by its least inland column: no column of the box may be less inland. */
+	@Test
+	void leastInlandOfABoxIsAtMostEveryColumn() {
 		Random random = new Random(1);
-		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, new Rectangle(3000.0F, 20000.0F), TRIANGLE}) {
+		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, new Rectangle(3000.0F, 20000.0F), TRIANGLE, DONUT, CRESCENT}) {
 			for (int i = 0; i < 20_000; i++) {
 				double x0 = random.nextDouble(-25000, 25000);
 				double z0 = random.nextDouble(-25000, 25000);
@@ -149,6 +236,33 @@ class IslandShapeTest {
 	void triangleRoundTrips() {
 		assertEquals(TRIANGLE, parse("{\"shape\":\"triangle\",\"radius\":3000}").getOrThrow());
 		assertEquals(json("{\"shape\":\"triangle\",\"radius\":3000.0}"), encode(TRIANGLE));
+	}
+
+	@Test
+	void donutAndCrescentRoundTrip() {
+		assertEquals(DONUT, parse("{\"shape\":\"donut\",\"radius\":9000,\"inner_radius\":3000}").getOrThrow());
+		assertEquals(json("{\"shape\":\"donut\",\"radius\":9000.0,\"inner_radius\":3000.0}"), encode(DONUT));
+		assertEquals(CRESCENT, parse("{\"shape\":\"crescent\",\"radius\":8000,\"width\":6000}").getOrThrow());
+		assertEquals(CRESCENT, parse("{\"shape\":\"crescent\",\"radius\":8000}").getOrThrow());
+		assertEquals(json("{\"shape\":\"crescent\",\"radius\":8000.0,\"width\":6000.0}"), encode(CRESCENT));
+	}
+
+	/** The Customize screen opens on the first kind that describes the world's shape. */
+	@Test
+	void eachShapeIsDescribedByItsKindAndAnEqualRectangleBySquare() {
+		for (IslandShape shape : new IslandShape[] {new Circle(4000.0F), RECTANGLE, TRIANGLE, DONUT, CRESCENT}) {
+			assertTrue(shape.kind().describes(shape), shape::toString);
+		}
+		assertEquals(Rectangle.SQUARE, ShapeKind.all().stream().filter(kind -> kind.describes(new Rectangle(4000.0F, 4000.0F))).findFirst().orElseThrow());
+		assertEquals(Rectangle.KIND, ShapeKind.all().stream().filter(kind -> kind.describes(RECTANGLE)).findFirst().orElseThrow());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"shape\":\"donut\",\"radius\":8999,\"inner_radius\":3000}", "{\"shape\":\"donut\",\"inner_radius\":3000}",
+		"{\"shape\":\"crescent\",\"radius\":8000,\"width\":5999}", "{\"shape\":\"crescent\",\"radius\":8000,\"width\":8001}",
+		"{\"shape\":\"crescent\",\"radius\":5000}"})
+	void donutsAndCrescentsBreakingTheirRuleAreRejected(String text) {
+		assertTrue(parse(text).isError(), text);
 	}
 
 	@ParameterizedTest

@@ -2,10 +2,17 @@ package io.github.kevhauma.finiteworld.client;
 
 import io.github.kevhauma.finiteworld.FiniteRadius;
 import io.github.kevhauma.finiteworld.FiniteWorld;
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.ShapeKind;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import com.google.gson.JsonObject;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -16,6 +23,7 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.PresetEditor;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -32,28 +40,26 @@ public class FiniteRadiusScreen extends Screen {
 		.<Screen>map(shape -> new FiniteRadiusScreen(parent, shape, chosen -> parent.getUiState()
 			.updateDimensions((registries, dimensions) -> FiniteRadius.withShape(dimensions, registries, chosen))))
 		.orElse(parent);
+	private static final String KEY = "createWorld.customize.finiteworld.";
 
 	// Built afresh by each init(): switching shape rebuilds the widgets, and a reused layout would keep the old ones.
 	private HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
 	private final Screen parent;
 	private final Consumer<IslandShape> apply;
-	private Choice choice;
-	// The radius (round or triangle), the square's size, or the rectangle's east–west size; then its north–south size.
-	private String first;
-	private String second;
+	private ShapeKind<?> kind;
+	// The numbers typed so far, one per field, as many as the kind with the most sizes; switching shape keeps them.
+	private final List<String> typed;
 
 	private FiniteRadiusScreen(Screen parent, IslandShape shape, Consumer<IslandShape> apply) {
 		super(Component.translatable("createWorld.customize.finiteworld.title"));
 		this.parent = parent;
 		this.apply = apply;
-		this.choice = switch (shape) {
-			case IslandShape.Circle c -> Choice.ROUND;
-			case IslandShape.Rectangle r -> r.radiusX() == r.radiusZ() ? Choice.SQUARE : Choice.RECTANGLE;
-			case IslandShape.Triangle t -> Choice.TRIANGLE;
-		};
-		// A triangle's bounding box is wider than its radius.
-		this.first = Integer.toString((int) (shape instanceof IslandShape.Triangle t ? t.radius() : shape.halfX()));
-		this.second = Integer.toString((int) shape.halfZ());
+		// The first kind that describes it, so an equal rectangle opens as Square.
+		this.kind = ShapeKind.all().stream().filter(kind -> kind.describes(shape)).findFirst().orElseThrow();
+		List<Float> sizes = this.kind.valuesOf(shape);
+		this.typed = IntStream.range(0, ShapeKind.all().stream().mapToInt(kind -> kind.sizes().size()).max().orElseThrow())
+			.mapToObj(i -> whole(sizes.get(i < sizes.size() ? i : 0)))
+			.collect(Collectors.toCollection(ArrayList::new));
 	}
 
 	@Override
@@ -70,46 +76,53 @@ public class FiniteRadiusScreen extends Screen {
 
 		LinearLayout contents = this.layout.addToContents(LinearLayout.vertical().spacing(4));
 		contents.defaultCellSetting().alignHorizontallyCenter();
-		contents.addChild(CycleButton.builder(Choice::label, this.choice).withValues(Choice.values())
-			.create(Component.translatable("createWorld.customize.finiteworld.shape"), (button, next) -> {
-				if (next == Choice.RECTANGLE) {
-					// Square 4,000 becomes Rectangle 4,000 × 4,000.
-					this.second = this.first;
-				}
-				this.choice = next;
+		contents.addChild(CycleButton.<ShapeKind<?>>builder(kind -> Component.translatable(KEY + "shape." + kind.name()), this.kind)
+			.withValues(ShapeKind.all())
+			.create(Component.translatable(KEY + "shape"), (button, next) -> {
+				// Each later field starts at its size's start, or else the first field: Square 4,000 becomes Rectangle 4,000 × 4,000.
+				IntStream.range(1, next.sizes().size()).forEach(i ->
+					this.typed.set(i, next.sizes().get(i).start().map(FiniteRadiusScreen::whole).orElse(this.typed.getFirst())));
+				this.kind = next;
 				this.rebuildWidgets();
 			}));
-		EditBox firstField = this.sizeField(contents, done, this.choice.firstLabel, this.first, text -> this.first = text);
-		if (this.choice == Choice.RECTANGLE) {
-			this.sizeField(contents, done, "createWorld.customize.finiteworld.north_south", this.second, text -> this.second = text);
+		List<EditBox> fields = IntStream.range(0, this.kind.sizes().size())
+			.mapToObj(i -> this.sizeField(contents, done, KEY + this.kind.sizes().get(i).label(), i))
+			.toList();
+		contents.addChild(new StringWidget(Component.translatable(KEY + "range", FiniteRadius.MIN, FiniteRadius.MAX), this.font));
+		// A shape with a rule of its own has a "<name>_rule" line, given THINNEST.
+		String rule = KEY + this.kind.name() + "_rule";
+		if (Language.getInstance().has(rule)) {
+			contents.addChild(new StringWidget(Component.translatable(rule, (int) IslandShape.THINNEST), this.font));
 		}
-		contents.addChild(new StringWidget(Component.translatable("createWorld.customize.finiteworld.range", FiniteRadius.MIN, FiniteRadius.MAX), this.font));
 
 		this.layout.visitWidgets(this::addRenderableWidget);
-		this.setInitialFocus(firstField);
+		this.setInitialFocus(fields.getFirst());
 		this.repositionElements();
 	}
 
-	private EditBox sizeField(LinearLayout contents, Button done, String label, String value, Consumer<String> store) {
+	private EditBox sizeField(LinearLayout contents, Button done, String label, int index) {
 		contents.addChild(new StringWidget(Component.translatable(label), this.font));
 		EditBox field = contents.addChild(new EditBox(this.font, 200, 20, Component.translatable(label)));
-		field.setValue(value);
+		field.setValue(this.typed.get(index));
 		field.setResponder(text -> {
-			store.accept(text);
+			this.typed.set(index, text);
 			done.active = this.shape().isPresent();
 		});
 		return field;
 	}
 
-	/** The shape the fields describe, if every field the choice shows is a valid size. */
+	/** The shape the fields describe, read as generator-settings would; an empty field is left out, so it takes its size's fallback. */
 	private Optional<IslandShape> shape() {
-		Optional<Integer> first = FiniteRadius.parse(this.first).stream().boxed().findFirst();
-		return switch (this.choice) {
-			case ROUND -> first.map(IslandShape.Circle::new);
-			case SQUARE -> first.map(size -> new IslandShape.Rectangle(size, size));
-			case TRIANGLE -> first.map(IslandShape.Triangle::new);
-			case RECTANGLE -> first.flatMap(x -> FiniteRadius.parse(this.second).stream().<IslandShape>mapToObj(z -> new IslandShape.Rectangle(x, z)).findFirst());
-		};
+		JsonObject config = new JsonObject();
+		config.addProperty("shape", this.kind.name());
+		IntStream.range(0, this.kind.sizes().size())
+			.filter(i -> !this.typed.get(i).isBlank())
+			.forEach(i -> config.addProperty(this.kind.sizes().get(i).name(), this.typed.get(i)));
+		return FiniteRadius.parseShape(config).result();
+	}
+
+	private static String whole(float size) {
+		return Integer.toString((int) size);
 	}
 
 	@Override
@@ -120,24 +133,5 @@ public class FiniteRadiusScreen extends Screen {
 	@Override
 	public void onClose() {
 		this.minecraft.gui.setScreen(this.parent);
-	}
-
-	private enum Choice {
-		ROUND("round", "createWorld.customize.finiteworld.radius"),
-		SQUARE("square", "createWorld.customize.finiteworld.size"),
-		RECTANGLE("rectangle", "createWorld.customize.finiteworld.east_west"),
-		TRIANGLE("triangle", "createWorld.customize.finiteworld.radius");
-
-		private final Component label;
-		private final String firstLabel;
-
-		Choice(String name, String firstLabel) {
-			this.label = Component.translatable("createWorld.customize.finiteworld.shape." + name);
-			this.firstLabel = firstLabel;
-		}
-
-		private Component label() {
-			return this.label;
-		}
 	}
 }

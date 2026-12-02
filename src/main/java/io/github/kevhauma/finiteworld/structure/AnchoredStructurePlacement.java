@@ -2,10 +2,10 @@ package io.github.kevhauma.finiteworld.structure;
 
 import io.github.kevhauma.finiteworld.FiniteRadius;
 import io.github.kevhauma.finiteworld.FiniteWorld;
-import io.github.kevhauma.finiteworld.IslandShape;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
 import io.github.kevhauma.finiteworld.mixin.SpreadingPlacementAccessor;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
 
 import java.util.List;
 import java.util.Optional;

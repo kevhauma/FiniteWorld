@@ -80,7 +80,7 @@ def spawn(world):
         return root(f.read())['Data']['spawn']['pos']
 
 
-# IslandShape.Rectangle.CORNER: a rectangle's corners are rounded by the deepest the coast sits (band 500 + outline 300).
+# Rectangle.CORNER (shape/Rectangle.java): a rectangle's corners are rounded by the deepest the coast sits (band 500 + outline 300).
 CORNER = 800
 
 

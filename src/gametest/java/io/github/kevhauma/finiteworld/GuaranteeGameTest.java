@@ -4,6 +4,13 @@ import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanner.AnchorPlan;
 import io.github.kevhauma.finiteworld.edge.EdgeDensityFunction;
 import io.github.kevhauma.finiteworld.edge.EdgeFalloff;
+import io.github.kevhauma.finiteworld.shape.Circle;
+import io.github.kevhauma.finiteworld.shape.Crescent;
+import io.github.kevhauma.finiteworld.shape.Donut;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Rectangle;
+import io.github.kevhauma.finiteworld.shape.ShapeKind;
+import io.github.kevhauma.finiteworld.shape.Triangle;
 import io.github.kevhauma.finiteworld.structure.AnchoredStructurePlacement;
 import io.github.kevhauma.finiteworld.structure.StructureStarts;
 
@@ -70,8 +77,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 public class GuaranteeGameTest {
 	private static final ResourceKey<WorldPreset> FINITE = ResourceKey.create(Registries.WORLD_PRESET, FiniteWorld.id("finite"));
 	private static final List<Long> SEEDS = LongStream.rangeClosed(1, 20).boxed().toList();
-	private static final List<IslandShape> SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(4000.0F), new IslandShape.Circle(5000.0F),
-		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F), new IslandShape.Triangle(3000.0F));
+	private static final List<IslandShape> SHAPES = List.of(new Circle(3000.0F), new Circle(4000.0F), new Circle(5000.0F),
+		new Rectangle(3000.0F, 3000.0F), new Rectangle(3000.0F, 20000.0F), new Triangle(3000.0F),
+		new Donut(9000.0F, 3000.0F), new Crescent(6000.0F, 6000.0F));
 	// Ocean floor is sampled on this grid from the outline out to EDGE_DEPTH past it.
 	private static final int EDGE_STEP = 64;
 	private static final int EDGE_DEPTH = 1024;
@@ -85,8 +93,9 @@ public class GuaranteeGameTest {
 	private static final int SPAWN_MAX_DISTANCE = 500;
 	private static final List<Point> SPAWN_SPIRAL = spawnSpiral();
 	private static final List<Long> STRUCTURE_SEEDS = LongStream.rangeClosed(1, 50).boxed().toList();
-	private static final List<IslandShape> STRUCTURE_SHAPES = List.of(new IslandShape.Circle(3000.0F), new IslandShape.Circle(4000.0F),
-		new IslandShape.Rectangle(3000.0F, 3000.0F), new IslandShape.Rectangle(3000.0F, 20000.0F), new IslandShape.Triangle(3000.0F));
+	private static final List<IslandShape> STRUCTURE_SHAPES = List.of(new Circle(3000.0F), new Circle(4000.0F),
+		new Rectangle(3000.0F, 3000.0F), new Rectangle(3000.0F, 20000.0F), new Triangle(3000.0F),
+		new Donut(9000.0F, 3000.0F), new Crescent(6000.0F, 6000.0F));
 	// The design doc's structure checklist.
 	private static final List<ResourceKey<Structure>> REQUIRED_STRUCTURES = List.of(
 		BuiltinStructures.VILLAGE_PLAINS, BuiltinStructures.VILLAGE_DESERT, BuiltinStructures.VILLAGE_SAVANNA, BuiltinStructures.VILLAGE_SNOWY,
@@ -167,7 +176,7 @@ public class GuaranteeGameTest {
 		LevelStem overworld = finiteOverworld(registries);
 		NoiseBasedChunkGenerator preset = (NoiseBasedChunkGenerator) overworld.generator();
 		LevelHeightAccessor heights = heights(overworld);
-		NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), new IslandShape.Circle(SPAWN_RADIUS));
+		NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), new Circle(SPAWN_RADIUS));
 		NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(preset.getBiomeSource(), Holder.direct(settings));
 		// The Default world's generator, logged beside each Finite spawn for comparison with a dedicated server.
 		NoiseBasedChunkGenerator vanilla = new NoiseBasedChunkGenerator(preset.getBiomeSource(),
@@ -185,6 +194,48 @@ public class GuaranteeGameTest {
 			.toList();
 
 		helper.assertTrue(failed.isEmpty(), Component.literal("Spawn not on land within " + SPAWN_MAX_DISTANCE + " blocks: " + failed));
+		helper.succeed();
+	}
+
+	/** A donut's spawn is on its starter island, which has a forest at the centre: wood for a boat across the lagoon. */
+	@GameTest
+	public void donutSpawnsOnAForestStarterIsland(GameTestHelper helper) {
+		RegistryAccess registries = helper.getLevel().registryAccess();
+		LevelStem overworld = finiteOverworld(registries);
+		NoiseBasedChunkGenerator preset = (NoiseBasedChunkGenerator) overworld.generator();
+		MultiNoiseBiomeSource biomes = (MultiNoiseBiomeSource) preset.getBiomeSource();
+		LevelHeightAccessor heights = heights(overworld);
+		Donut donut = new Donut(9000.0F, 3000.0F);
+		NoiseGeneratorSettings settings = FiniteRadius.withShape(preset.generatorSettings().value(), donut);
+		NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(biomes, Holder.direct(settings));
+
+		List<String> failed = SEEDS.parallelStream()
+			.map(seed -> {
+				BlockPos spawn = spawn(generator, registries, seed, heights);
+				double distance = Math.sqrt(spawn.distToCenterSqr(0, spawn.getY(), 0));
+				RandomState random = RandomState.create(registries.lookupOrThrow(Registries.NOISE), seed, settings);
+				Climate.Sampler climate = random.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
+				Holder<Biome> centre = biomes.getNoiseBiome(Climate.target(climate.temperature().sampleValue(0, 0, 0), climate.humidity().sampleValue(0, 0, 0),
+					climate.continentalness().sampleValue(0, 0, 0), climate.erosion().sampleValue(0, 0, 0), 0.0F, climate.weirdness().sampleValue(0, 0, 0)));
+				// How far the starter island reaches along the 8 compass directions: its first column below sea level, in 16-block steps.
+				List<Integer> reach = IntStream.range(0, 8).mapToObj(a -> IntStream.iterate(0, d -> d <= (int) Donut.STARTER, d -> d + 16)
+						.filter(d -> generator.getBaseHeight((int) (d * Math.cos(a * Math.PI / 4)), (int) (d * Math.sin(a * Math.PI / 4)),
+							Heightmap.Types.OCEAN_FLOOR_WG, heights, random) < settings.seaLevel())
+						.findFirst().orElse(-1))
+					.toList();
+				FiniteWorld.LOGGER.info("[DONUT] seed {} {}: spawn {}, {} blocks from (0, 0); centre {}; island reach {}",
+					seed, donut, spawn.toShortString(), (int) distance, centre.getRegisteredName(), reach);
+				// The forest anchor pulls the centre only just inland, so the island can be dry land right at sea level: no water above it is enough.
+				boolean dry = spawn.getY() >= settings.seaLevel() && spawn.getY() == generator.getBaseHeight(spawn.getX(), spawn.getZ(),
+					Heightmap.Types.OCEAN_FLOOR_WG, heights, random);
+				return dry && distance <= SPAWN_MAX_DISTANCE && centre.is(Biomes.FOREST)
+					? null
+					: "seed " + seed + " at " + spawn.toShortString() + ", centre " + centre.getRegisteredName();
+			})
+			.filter(Objects::nonNull)
+			.toList();
+
+		helper.assertTrue(failed.isEmpty(), Component.literal("Donut spawn not on a forest starter island: " + failed));
 		helper.succeed();
 	}
 
@@ -285,7 +336,7 @@ public class GuaranteeGameTest {
 		NoiseBasedChunkGenerator vanilla = new NoiseBasedChunkGenerator(preset.getBiomeSource(),
 			registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD));
 		StructureStarts defaults = structureStarts(vanilla, registries, templates, heights, STRUCTURE_SEEDS.getFirst());
-		Map<Holder<Structure>, ChunkPos> defaultFallbacks = startsInside(defaults, new IslandShape.Circle(Float.MAX_VALUE), true);
+		Map<Holder<Structure>, ChunkPos> defaultFallbacks = startsInside(defaults, new Circle(Float.MAX_VALUE), true);
 		helper.assertTrue(defaultFallbacks.isEmpty() && AnchorPlanFunction.plansComputed() == plansBefore,
 			Component.literal("A Default world placed fallbacks " + names(defaultFallbacks) + " or planned anchors"));
 		helper.succeed();
@@ -314,13 +365,32 @@ public class GuaranteeGameTest {
 			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, GuaranteeGameTest::nearer));
 	}
 
-	/** The shape with every size {@code margin} larger: for a rectangle a little more than {@code margin} out at the rounded corners. */
+	/** The shape grown {@code margin} all round: inland changes at most one block per block, so every column within margin of it is in. */
 	private static IslandShape grown(IslandShape shape, float margin) {
-		return switch (shape) {
-			case IslandShape.Circle c -> new IslandShape.Circle(c.radius() + margin);
-			case IslandShape.Rectangle r -> new IslandShape.Rectangle(r.radiusX() + margin, r.radiusZ() + margin);
-			case IslandShape.Triangle t -> new IslandShape.Triangle(t.radius() + margin);
-		};
+		return new Grown(shape, margin);
+	}
+
+	private record Grown(IslandShape shape, float margin) implements IslandShape {
+		@Override
+		public double inland(double x, double z) {
+			return this.shape.inland(x, z) + this.margin;
+		}
+
+		@Override
+		public float halfX() {
+			return this.shape.halfX() + this.margin;
+		}
+
+		@Override
+		public float halfZ() {
+			return this.shape.halfZ() + this.margin;
+		}
+
+		// Never saved: it only bounds a structure search.
+		@Override
+		public ShapeKind<?> kind() {
+			return this.shape.kind();
+		}
 	}
 
 	private static Map<Holder<Structure>, ChunkPos> merge(Map<Holder<Structure>, ChunkPos> a, Map<Holder<Structure>, ChunkPos> b) {

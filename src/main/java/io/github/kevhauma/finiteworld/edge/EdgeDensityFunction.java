@@ -1,6 +1,7 @@
 package io.github.kevhauma.finiteworld.edge;
 
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+
 
 import java.util.Optional;
 
@@ -94,7 +95,7 @@ public record EdgeDensityFunction(
 		public void sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume) {
 			this.input.sampleVolume(context, outputBuffer, volume);
 			// Most volumes lie wholly inside the innermost band edge, where nothing changes; skip the extra noises there.
-			// The volume's least inland column is one of its corners (see IslandShape).
+			// No column of the volume is less inland than leastInland (its corners, for a convex shape; see IslandShape).
 			if (this.shape.leastInland(volume.blockX(0), volume.blockZ(0), volume.blockX(volume.sizeX() - 1), volume.blockZ(volume.sizeZ() - 1))
 				>= this.band + this.outlineDepth) {
 				return;

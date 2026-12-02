@@ -1,6 +1,7 @@
 package io.github.kevhauma.finiteworld.structure;
 
-import io.github.kevhauma.finiteworld.IslandShape;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,6 +1,8 @@
 package io.github.kevhauma.finiteworld;
 
 import io.github.kevhauma.finiteworld.client.FiniteRadiusScreen;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.Triangle;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -47,7 +49,7 @@ public class CustomizeClientGameTest implements FabricClientGameTest {
 		context.waitForScreen(CreateWorldScreen.class);
 		IslandShape chosen = context.computeOnClient(minecraft ->
 			FiniteRadius.of(((CreateWorldScreen) minecraft.gui.screen()).getUiState().getSettings().selectedDimensions()).orElseThrow());
-		if (!chosen.equals(new IslandShape.Triangle(4000.0F))) {
+		if (!chosen.equals(new Triangle(4000.0F))) {
 			throw new AssertionError("Customize applied " + chosen + ", not triangle 4000");
 		}
 		context.clickScreenButton("gui.cancel"); // a client game test ends on the title screen

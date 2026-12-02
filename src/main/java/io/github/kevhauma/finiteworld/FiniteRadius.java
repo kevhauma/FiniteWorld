@@ -3,13 +3,14 @@ package io.github.kevhauma.finiteworld;
 import io.github.kevhauma.finiteworld.anchor.AnchorPlanFunction;
 import io.github.kevhauma.finiteworld.edge.EdgeCapDensityFunction;
 import io.github.kevhauma.finiteworld.edge.EdgeDensityFunction;
+import io.github.kevhauma.finiteworld.shape.IslandShape;
+import io.github.kevhauma.finiteworld.shape.ShapeKind;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -78,7 +79,7 @@ public final class FiniteRadius {
 	 * Without any shape key the preset's shape stays; like vanilla's Superflat settings, a bad value is logged and the preset's shape kept.
 	 */
 	public static WorldDimensions withConfiguredShape(WorldDimensions dimensions, HolderLookup.Provider registries, JsonObject config) {
-		if (Stream.of("shape", "radius", "radius_x", "radius_z").noneMatch(config::has) || of(dimensions).isEmpty()) {
+		if (ShapeKind.keys().noneMatch(config::has) || of(dimensions).isEmpty()) {
 			return dimensions;
 		}
 		return parseShape(config)
@@ -88,21 +89,15 @@ public final class FiniteRadius {
 	}
 
 	/**
-	 * A shape from {@code generator-settings}: {@code {"radius":5000}} (round), {@code {"shape":"square","radius":4000}} (saved as a
-	 * rectangle with equal sizes), {@code {"shape":"rectangle","radius_x":3000,"radius_z":5000}} or {@code {"shape":"triangle","radius":3000}};
-	 * {@code "circle"} names the round one.
-	 * Every size is a whole number in [MIN, MAX], as {@link #parse} reads it.
+	 * A shape from {@code generator-settings}: {@code shape} names its {@link ShapeKind} (the circle when left out, as
+	 * {@code {"radius":5000}}; {@code "square"} makes an equal rectangle) and each size is a key of that kind, e.g.
+	 * {@code {"shape":"rectangle","radius_x":3000,"radius_z":5000}}. Every size is a whole number in [MIN, MAX], as
+	 * {@link #parse} reads it, and the kind checks its own rule.
 	 */
 	public static DataResult<IslandShape> parseShape(JsonObject config) {
 		JsonElement kind = config.get("shape");
-		String shape = kind == null ? "circle" : kind.isJsonPrimitive() ? kind.getAsString() : kind.toString();
-		return switch (shape) {
-			case "circle" -> size(config, "radius").map(IslandShape.Circle::new);
-			case "square" -> size(config, "radius").map(radius -> new IslandShape.Rectangle(radius, radius));
-			case "rectangle" -> size(config, "radius_x").apply2(IslandShape.Rectangle::new, size(config, "radius_z"));
-			case "triangle" -> size(config, "radius").map(IslandShape.Triangle::new);
-			default -> DataResult.error(() -> "unknown shape " + shape + ", expected circle, square, rectangle or triangle");
-		};
+		return (kind == null ? DataResult.success(ShapeKind.all().getFirst()) : ShapeKind.named(kind.isJsonPrimitive() ? kind.getAsString() : kind.toString()))
+			.flatMap(shape -> shape.parse(name -> config.has(name) ? Optional.of(size(config, name)) : Optional.empty()));
 	}
 
 	private static DataResult<Float> size(JsonObject config, String name) {
